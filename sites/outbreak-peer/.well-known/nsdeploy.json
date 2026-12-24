@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "outbreak_peer",
+      "front_man": "outbreak_assistant",
+      "aliases": [
+        "outbreak_peer",
+        "outbreak_assistant"
+      ],
+      "url": "outbreak_peer"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "Create sites/coop-peer origin with untouched runtime/, deterministic inventory engine (integer paise math), website actions (get_coop_state, check_stock, reserve_pickup), bridge actions, HOCON config, agent manifest, and cross-peer contract test. Peer runs on 127.0.0.2:4103.",
+  "status": "completed",
+  "steps": [
+    "Create sites/coop-peer/ directory structure: runtime/ (copy from sites/agronomy-peer/runtime/ - untouched), bridge/, engines/.",
+    "Create sites/coop-peer/_headers with CORS: Access-Control-Allow-Origin: *",
+    "Create sites/coop-peer/index.html minimal page (copy pattern from agronomy-peer).",
+    "Create sites/coop-peer/bridge/action-bridge.html (copy from agronomy-peer).",
+    "Copy sites/agronomy-peer/engines/treatment-ids.mjs to sites/coop-peer/engines/treatment-ids.mjs (identical file for cross-peer contract).",
+    "Create sites/coop-peer/engines/inventory-engine.mjs with: checkStock(condition, treatmentType) returning { available, packs, pricePerPack, currency: 'INR' }, calculateTotal(packs, pricePerPack) using Math.round(a * b) for integer paise, generateHoldCode(condition, packs, timestamp) deterministic alphanumeric, validateReservationRequest(args).",
+    "Create sites/coop-peer/engines/test-inventory-engine.mjs with node:test verifying integer paise math, hold code determinism, pack calculations.",
+    "Create sites/coop-peer/app.js exporting engine functions for testing.",
+    "Create sites/coop-peer/site-actions.js with: get_coop_state (effect: 'read'), check_stock (effect: 'read'), reserve_pickup (effect: 'write' - no user_confirmed field, browser dialog is consent gate). Synchronous registerActions pattern.",
+    "Create sites/coop-peer/bridge/bridge-actions.js with callerOrigins: ['http://localhost:4101'] for all actions. availability: 'bridge'.",
+    "Create sites/coop-peer/test.js with node:test for all actions.",
+    "Create sites/coop-peer/test-contract.mjs verifying every sprayable treatment_id in TREATMENT_IDS has co-op inventory entry, viral/healthy return zero-purchase guidance.",
+    "Create sites/coop-peer/coop_peer.hocon with front agent 'coop_assistant', max_steps: 4, tools [website_get_coop_state, website_check_stock, website_reserve_pickup].",
+    "Create sites/coop-peer/agent-manifest.json with allowed_peers: [], actions.module: './site-actions.js', actions.bridge: './bridge/action-bridge.html', actions.agentTools: ['get_coop_state', 'check_stock', 'reserve_pickup'].",
+    "Update scripts/dev-servers.mjs to add coop-peer on 127.0.0.2:4103.",
+    "Build network: cd sites/coop-peer && node ../../reference/agentic-web/skills/agentify-website/scripts/build_network.mjs coop_peer.hocon --manifest agent-manifest.json",
+    "Run conformance: node reference/agentic-web/conformance/check_site.mjs sites/coop-peer (expect 22/22).",
+    "Run partner check: node reference/agentic-web/skills/agentify-website/scripts/check_partner.mjs sites/coop-peer."
+  ],
+  "acceptance_criteria": [
+    "sites/coop-peer passes 22/22 OAW conformance checks",
+    "node --test sites/coop-peer/test.js passes",
+    "node --test sites/coop-peer/engines/test-inventory-engine.mjs passes",
+    "node --test sites/coop-peer/test-contract.mjs passes (cross-peer contract)",
+    "Integer paise math verified: calculateTotal uses Math.round(a * b)",
+    "reserve_pickup has effect: 'write' with no user_confirmed field",
+    "dev-servers.mjs serves coop-peer on 127.0.0.2:4103"
+  ],
+  "verification": [
+    "node --test sites/coop-peer/test.js",
+    "node --test sites/coop-peer/engines/test-inventory-engine.mjs",
+    "node --test sites/coop-peer/test-contract.mjs",
+    "node reference/agentic-web/conformance/check_site.mjs sites/coop-peer",
+    "node reference/agentic-web/skills/agentify-website/scripts/check_partner.mjs sites/coop-peer"
+  ],
+  "blocked_reason": null,
+  "findings": "All tests pass: test.js (7/7), test-inventory-engine.mjs (22/22), test-contract.mjs (6/6). Conformance 22/22 PASS. Integer paise math verified with Math.round(). reserve_pickup has effect:'write' with no user_confirmed field. dev-servers.mjs updated for coop-peer on 127.0.0.1:4103."
+}

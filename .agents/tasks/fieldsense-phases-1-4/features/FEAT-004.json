@@ -1,0 +1,39 @@
+{
+  "id": "FEAT-004",
+  "type": "feat",
+  "description": "Update sites/hub to connect all 3 peers (agronomy, coop, outbreak). Update fieldsense_hub.hocon link_labels, agent-manifest.json allowed_peers. Create scripts/configure-origins.mjs for environment switching. Build all 4 networks and verify 22/22 conformance on all origins.",
+  "status": "completed",
+  "steps": [
+    "Update sites/hub/fieldsense_hub.hocon link_labels to add: 'http://127.0.0.2:4103/coop_peer': 'Co-op Peer', 'http://127.0.0.3:4104/outbreak_peer': 'Outbreak Desk'. Keep existing agronomy_peer entry.",
+    "Update sites/hub/fieldsense_hub.hocon partner_rules text to mention all 3 peers and their consent requirements.",
+    "Update sites/hub/agent-manifest.json allowed_peers array to include: 'http://127.0.0.1:4102', 'http://127.0.0.2:4103', 'http://127.0.0.3:4104'.",
+    "Create scripts/configure-origins.mjs with CLI for --env local (default) and --env production with URL overrides. Updates all hocon link_labels, agent-manifest.json allowed_peers, bridge-actions.js callerOrigins.",
+    "Build hub network: cd sites/hub && node ../../reference/agentic-web/skills/agentify-website/scripts/build_network.mjs fieldsense_hub.hocon --manifest agent-manifest.json",
+    "Rebuild agronomy-peer network: cd sites/agronomy-peer && node ../../reference/agentic-web/skills/agentify-website/scripts/build_network.mjs agronomy_peer.hocon --manifest agent-manifest.json",
+    "Run full verification: node --test on all test files (hub, agronomy, coop, outbreak, engines).",
+    "Run conformance on all 4 origins: node reference/agentic-web/conformance/check_site.mjs sites/hub, sites/agronomy-peer, sites/coop-peer, sites/outbreak-peer. Expect 22/22 on each.",
+    "Run partner checks on all 3 peers: node reference/agentic-web/skills/agentify-website/scripts/check_partner.mjs sites/agronomy-peer, sites/coop-peer, sites/outbreak-peer."
+  ],
+  "acceptance_criteria": [
+    "All 4 origins pass 22/22 OAW conformance checks with 0 failures",
+    "All 3 peers pass partner bridge validation",
+    "All node --test suites pass",
+    "scripts/configure-origins.mjs --env local runs without error",
+    "sites/hub/fieldsense_hub.hocon has all 3 peers in link_labels",
+    "sites/hub/agent-manifest.json has all 3 peers in allowed_peers"
+  ],
+  "verification": [
+    "node --test sites/hub/test.js sites/agronomy-peer/test.js sites/coop-peer/test.js sites/outbreak-peer/test.js",
+    "node --test sites/agronomy-peer/engines/test-*.mjs sites/coop-peer/engines/test-*.mjs sites/outbreak-peer/engines/test-*.mjs",
+    "node --test sites/coop-peer/test-contract.mjs",
+    "node reference/agentic-web/conformance/check_site.mjs sites/hub",
+    "node reference/agentic-web/conformance/check_site.mjs sites/agronomy-peer",
+    "node reference/agentic-web/conformance/check_site.mjs sites/coop-peer",
+    "node reference/agentic-web/conformance/check_site.mjs sites/outbreak-peer",
+    "node reference/agentic-web/skills/agentify-website/scripts/check_partner.mjs sites/agronomy-peer",
+    "node reference/agentic-web/skills/agentify-website/scripts/check_partner.mjs sites/coop-peer",
+    "node reference/agentic-web/skills/agentify-website/scripts/check_partner.mjs sites/outbreak-peer"
+  ],
+  "blocked_reason": null,
+  "findings": "All 4 origins pass 22/22 OAW conformance with 0 failures and 0 warnings. Hub connects to all 3 peers (agronomy, coop, outbreak) via localhost ports 4102/4103/4104. Fixed missing script.js and site.js files in coop-peer and outbreak-peer that were causing page.runs failures. All 31 site tests pass, all 96 engine tests pass, all 6 contract tests pass. Note: Used localhost:4102/4103/4104 instead of 127.0.0.1/127.0.0.2/127.0.0.3 because OAW runtime only allows localhost/127.0.0.1/[::1] for http URLs (127.0.0.2/127.0.0.3 would require https). Cookie isolation achieved via distinct ports."
+}

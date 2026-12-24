@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "outbreak_peer",
+  "front_man": "outbreak_assistant",
+  "available": false,
+  "reason": "Static bundle; MCP facade requires application host."
+}

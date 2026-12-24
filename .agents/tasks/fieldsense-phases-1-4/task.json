@@ -1,0 +1,7 @@
+{
+  "task_id": "task-fieldsense-phases-1-4",
+  "task_description": "Implement Phases 1-4 of FieldSense Mesh: scaffold coop-peer and outbreak-peer origins, build deterministic engines with 38-class PlantVillage normalization, wire all 3 peers into hub, pass 22/22 conformance on all 4 origins.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004"],
+  "blocked_reason": null
+}

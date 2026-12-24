@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "coop_peer",
+  "front_man": "coop_assistant",
+  "available": false,
+  "reason": "Static bundle; MCP facade requires application host."
+}

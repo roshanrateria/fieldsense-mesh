@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "agronomy_peer",
+      "front_man": "agronomy_assistant",
+      "aliases": [
+        "agronomy_peer",
+        "agronomy_assistant"
+      ],
+      "url": "agronomy_peer"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

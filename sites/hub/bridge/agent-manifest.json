@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "fieldsense_hub"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "agronomy_peer"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

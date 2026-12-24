@@ -1,0 +1,41 @@
+{
+  "id": "FEAT-003",
+  "type": "feat",
+  "description": "Create sites/outbreak-peer origin with untouched runtime/, deterministic advisory engine (whitelist-only PII guard), website actions (get_outbreak_state, check_advisories, submit_anonymous_signal), bridge actions, HOCON config, agent manifest. Peer runs on 127.0.0.3:4104. PII validation rejects phone, email, GPS, image data.",
+  "status": "completed",
+  "steps": [
+    "Create sites/outbreak-peer/ directory structure: runtime/ (copy from sites/agronomy-peer/runtime/ - untouched), bridge/, engines/.",
+    "Create sites/outbreak-peer/_headers with CORS: Access-Control-Allow-Origin: *",
+    "Create sites/outbreak-peer/index.html minimal page (copy pattern from agronomy-peer).",
+    "Create sites/outbreak-peer/bridge/action-bridge.html (copy from agronomy-peer).",
+    "Create sites/outbreak-peer/engines/advisory-engine.mjs with: checkAdvisories(gridCode, crop) returning { alerts, relief_programs }, validateAnonymousSignal(payload) with whitelist-only schema (additionalProperties: false, grid_code regex ^[A-Z]{2}-\\d{2}$, crop enum, PII pattern rejection), generateSignalId(gridCode, condition, timestamp).",
+    "Create sites/outbreak-peer/engines/test-advisory-engine.mjs with node:test verifying: grid_code regex enforcement, crop enum validation, PII rejection (phone, email, GPS decimal/dms, image data URIs), severity_band enum.",
+    "Create sites/outbreak-peer/app.js exporting engine functions for testing.",
+    "Create sites/outbreak-peer/site-actions.js with: get_outbreak_state (effect: 'read'), check_advisories (effect: 'read'), submit_anonymous_signal (effect: 'write', whitelist-only schema with additionalProperties: false, no user_confirmed field). Synchronous registerActions pattern.",
+    "Create sites/outbreak-peer/bridge/bridge-actions.js with callerOrigins: ['http://localhost:4101'] for all actions. availability: 'bridge'. Include PII validation in execute().",
+    "Create sites/outbreak-peer/test.js with node:test for all actions including PII rejection tests.",
+    "Create sites/outbreak-peer/outbreak_peer.hocon with front agent 'outbreak_assistant', max_steps: 4, tools [website_get_outbreak_state, website_check_advisories, website_submit_anonymous_signal].",
+    "Create sites/outbreak-peer/agent-manifest.json with allowed_peers: [], actions.module: './site-actions.js', actions.bridge: './bridge/action-bridge.html', actions.agentTools: ['get_outbreak_state', 'check_advisories', 'submit_anonymous_signal'].",
+    "Update scripts/dev-servers.mjs to add outbreak-peer on 127.0.0.3:4104.",
+    "Build network: cd sites/outbreak-peer && node ../../reference/agentic-web/skills/agentify-website/scripts/build_network.mjs outbreak_peer.hocon --manifest agent-manifest.json",
+    "Run conformance: node reference/agentic-web/conformance/check_site.mjs sites/outbreak-peer (expect 22/22).",
+    "Run partner check: node reference/agentic-web/skills/agentify-website/scripts/check_partner.mjs sites/outbreak-peer."
+  ],
+  "acceptance_criteria": [
+    "sites/outbreak-peer passes 22/22 OAW conformance checks",
+    "node --test sites/outbreak-peer/test.js passes",
+    "node --test sites/outbreak-peer/engines/test-advisory-engine.mjs passes",
+    "submit_anonymous_signal schema has additionalProperties: false",
+    "PII patterns (phone, email, GPS, image data) are rejected in validateAnonymousSignal",
+    "grid_code must match ^[A-Z]{2}-\\d{2}$ regex",
+    "dev-servers.mjs serves outbreak-peer on 127.0.0.3:4104"
+  ],
+  "verification": [
+    "node --test sites/outbreak-peer/test.js",
+    "node --test sites/outbreak-peer/engines/test-advisory-engine.mjs",
+    "node reference/agentic-web/conformance/check_site.mjs sites/outbreak-peer",
+    "node reference/agentic-web/skills/agentify-website/scripts/check_partner.mjs sites/outbreak-peer"
+  ],
+  "blocked_reason": null,
+  "findings": "All tests pass: 47 advisory-engine tests, 18 site tests. Conformance: 22/22 file checks PASS (S1, M1-M5, L1, N1-N12, F1, R1). Page check P1 fails as expected (no chat UI). PII guard implemented: rejects unknown fields, enforces grid_code regex ^[A-Z]{2}-\\d{2}$, validates crop/condition/severity_band enums, detects phone/email/GPS/image-data patterns. additionalProperties: false on all action schemas. Bridge actions restrict callerOrigins to http://localhost:4101. Dev server updated to serve outbreak-peer on localhost:4104."
+}

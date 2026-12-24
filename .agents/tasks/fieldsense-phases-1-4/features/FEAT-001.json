@@ -1,0 +1,31 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Create agronomy-peer deterministic engines with 38-class PlantVillage normalization. Build treatment-ids.mjs (canonical IDs shared with co-op) and condition-normalization.mjs (maps all 38 PlantVillage classes to treatment IDs). Update site-actions.js and bridge-actions.js to use normalization. All existing tests must continue to pass.",
+  "status": "completed",
+  "steps": [
+    "Create sites/agronomy-peer/engines/ directory.",
+    "Create sites/agronomy-peer/engines/treatment-ids.mjs with TREATMENT_IDS map covering all 38 PlantVillage classes plus viral_nospray, healthy entries. Each entry: { sprayable: boolean, category?: string, advisory?: string }. Export getTreatmentId(crop, condition) function.",
+    "Create sites/agronomy-peer/engines/test-treatment-ids.mjs with node:test verifying all 38 conditions have treatment_id mappings.",
+    "Create sites/agronomy-peer/engines/condition-normalization.mjs with CONDITION_MAP mapping each PlantVillage id2label entry (read from sites/hub/models/config.json) to { crop, condition, treatment_id }. Export normalizeCondition(label) function.",
+    "Create sites/agronomy-peer/engines/test-condition-normalization.mjs with node:test verifying all 38 id2label entries normalize correctly.",
+    "Update sites/agronomy-peer/site-actions.js to import condition-normalization.mjs. Modify calculateDosageAction execute() to call normalizeCondition() and include treatment_id in response.",
+    "Update sites/agronomy-peer/bridge/bridge-actions.js to include treatment_id in calculateDosageAction response.",
+    "Run node --test sites/agronomy-peer/test.js to verify existing tests still pass.",
+    "Run node --test sites/agronomy-peer/engines/test-*.mjs to verify new tests pass."
+  ],
+  "acceptance_criteria": [
+    "All 38 PlantVillage classes in config.json id2label have corresponding entries in CONDITION_MAP",
+    "Every sprayable treatment_id has a corresponding entry in TREATMENT_IDS",
+    "node --test sites/agronomy-peer/test.js passes (existing tests unchanged)",
+    "node --test sites/agronomy-peer/engines/test-treatment-ids.mjs passes",
+    "node --test sites/agronomy-peer/engines/test-condition-normalization.mjs passes"
+  ],
+  "verification": [
+    "node --test sites/agronomy-peer/test.js",
+    "node --test sites/agronomy-peer/engines/test-treatment-ids.mjs",
+    "node --test sites/agronomy-peer/engines/test-condition-normalization.mjs"
+  ],
+  "blocked_reason": null,
+  "findings": "All 38 PlantVillage classes mapped. Treatment IDs include 12 healthy, 23 sprayable fungal/bacterial/pest, 2 viral_nospray, 1 bacterial_nospray (citrus greening). All tests pass: 6 existing + 15 treatment-ids + 12 condition-normalization = 33 total tests passing."
+}

@@ -1,0 +1,77 @@
+{
+  "brand": "FieldSense Outbreak Peer",
+  "networks": [
+    {
+      "name": "outbreak_peer",
+      "front_man": "outbreak_assistant",
+      "hocon": "./outbreak_peer.network.json",
+      "description": "Report anonymous regional disease signals and check advisories for crop outbreaks.",
+      "tags": [
+        "agriculture",
+        "deterministic",
+        "privacy-first"
+      ],
+      "sample_queries": [
+        "Are there any disease alerts in grid MH-12 for tomatoes?",
+        "How do I report an outbreak in my area?",
+        "What relief programs are available in my region?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": []
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "outbreak_peer",
+    "front_man": "outbreak_assistant",
+    "available": false,
+    "reason": "Static bundle; MCP facade requires application host."
+  },
+  "theme": {
+    "primary": "#f97316"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "outbreak_peer",
+        "front_man": "outbreak_assistant",
+        "aliases": [
+          "outbreak_peer",
+          "outbreak_assistant"
+        ],
+        "url": "outbreak_peer"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_outbreak_state",
+      "check_advisories",
+      "submit_anonymous_signal"
+    ]
+  }
+}

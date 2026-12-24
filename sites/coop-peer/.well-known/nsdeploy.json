@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "coop_peer",
+      "front_man": "coop_assistant",
+      "aliases": [
+        "coop_peer",
+        "coop_assistant"
+      ],
+      "url": "coop_peer"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
