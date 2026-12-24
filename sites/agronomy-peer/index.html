@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Agronomy Peer - Deterministic treatment dosage calculations for crop diseases.">
+  <title>Agronomy Peer - Agricultural Extension Service</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="script.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="#">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+      </svg>
+      Agronomy <span>Peer</span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="#services">Services</a>
+      <a href="#assistant">Ask Extension</a>
+    </nav>
+  </header>
+  
+  <main>
+    <section class="intro" aria-labelledby="welcome">
+      <p class="eyebrow">Agricultural Extension Service</p>
+      <h1 id="welcome">Deterministic dosage.<br>No guesswork.</h1>
+      <p>Calculate safe treatment dosages with pre-harvest intervals. All calculations are mathematically precise.</p>
+    </section>
+    
+    <section id="services" aria-labelledby="services-heading">
+      <h2 id="services-heading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="2"/>
+        </svg>
+        Extension Services
+      </h2>
+      
+      <div class="status-grid">
+        <div class="status-card">
+          <h4>Conditions</h4>
+          <div class="value">15+</div>
+        </div>
+        <div class="status-card">
+          <h4>Treatments</h4>
+          <div class="value">Pesticide, Organic</div>
+        </div>
+        <div class="status-card">
+          <h4>Max Area</h4>
+          <div class="value">1,000 ha</div>
+        </div>
+        <div class="status-card">
+          <h4>Data Source</h4>
+          <div class="value">Deterministic</div>
+        </div>
+      </div>
+    </section>
+    
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        Ask Extension Agent
+      </h2>
+      
+      <p class="assistant-note">Ask about treatment dosages. All calculations are deterministic based on official agricultural guidelines.</p>
+      
+      <p id="assistant-status" role="status">Connecting the extension agent...</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-tools">
+          <div data-ns-slot="agents"></div>
+          <details class="assistant-settings">
+            <summary>Settings</summary>
+            <div data-ns-slot="settings"></div>
+          </details>
+        </div>
+        <div data-ns-slot="chat"></div>
+      </div>
+    </section>
+  </main>
+  
+  <footer>Agronomy Peer · FieldSense Mesh · Agricultural Extension Service</footer>
+</body>
+</html>

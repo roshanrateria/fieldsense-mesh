@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Co-op Peer - Check stock and reserve treatment pickups at your local agricultural co-op.">
+  <title>Co-op Peer - Local Agricultural Co-op</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="script.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="#">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="1" y="3" width="15" height="13"/>
+        <polygon points="16,8 20,8 23,11 23,16 16,16"/>
+        <circle cx="5.5" cy="18.5" r="2.5"/>
+        <circle cx="18.5" cy="18.5" r="2.5"/>
+      </svg>
+      Co-op <span>Peer</span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="#locations">Locations</a>
+      <a href="#assistant">Ask Co-op</a>
+    </nav>
+  </header>
+  
+  <main>
+    <section class="intro" aria-labelledby="welcome">
+      <p class="eyebrow">Local Agricultural Co-op</p>
+      <h1 id="welcome">Check stock. Reserve pickup.<br>No guesswork.</h1>
+      <p>Check treatment availability and place reservation holds. All inventory and pricing is deterministic.</p>
+    </section>
+    
+    <section id="locations" aria-labelledby="locations-heading">
+      <h2 id="locations-heading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+          <circle cx="12" cy="10" r="3"/>
+        </svg>
+        Pickup Locations
+      </h2>
+      
+      <div class="status-grid">
+        <div class="status-card">
+          <h4>MAIN</h4>
+          <div class="value">Central Warehouse</div>
+        </div>
+        <div class="status-card">
+          <h4>NORTH</h4>
+          <div class="value">North Branch</div>
+        </div>
+        <div class="status-card">
+          <h4>SOUTH</h4>
+          <div class="value">South Branch</div>
+        </div>
+        <div class="status-card">
+          <h4>Hold Validity</h4>
+          <div class="value">24 Hours</div>
+        </div>
+      </div>
+    </section>
+    
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        Ask Co-op Agent
+      </h2>
+      
+      <p class="assistant-note">Ask about treatment stock, pricing, or place a reservation hold. All inventory data is deterministic.</p>
+      
+      <p id="assistant-status" role="status">Connecting the co-op agent...</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-tools">
+          <div data-ns-slot="agents"></div>
+          <details class="assistant-settings">
+            <summary>Settings</summary>
+            <div data-ns-slot="settings"></div>
+          </details>
+        </div>
+        <div data-ns-slot="chat"></div>
+      </div>
+    </section>
+  </main>
+  
+  <footer>Co-op Peer · FieldSense Mesh · Local Agricultural Co-op</footer>
+</body>
+</html>

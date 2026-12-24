@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Outbreak Peer - Anonymous regional disease signal reporting for agricultural extension.">
+  <title>Outbreak Peer - Regional Agricultural Health</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="script.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="#">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+      </svg>
+      Outbreak <span>Peer</span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="#privacy">Privacy</a>
+      <a href="#assistant">Ask Health</a>
+    </nav>
+  </header>
+  
+  <main>
+    <section class="intro" aria-labelledby="welcome">
+      <p class="eyebrow">Regional Agricultural Health</p>
+      <h1 id="welcome">Anonymous signals.<br>No personal data.</h1>
+      <p>Report regional crop disease outbreaks without revealing identity or exact location. PII is strictly rejected.</p>
+    </section>
+    
+    <section id="privacy" aria-labelledby="privacy-heading">
+      <h2 id="privacy-heading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        </svg>
+        Privacy Guarantee
+      </h2>
+      
+      <div class="status-grid">
+        <div class="status-card">
+          <h4>Identity Fields</h4>
+          <div class="value">0 Accepted</div>
+        </div>
+        <div class="status-card">
+          <h4>Location Precision</h4>
+          <div class="value">Grid Level</div>
+        </div>
+        <div class="status-card">
+          <h4>PII Handling</h4>
+          <div class="value">Rejected</div>
+        </div>
+        <div class="status-card">
+          <h4>Data Retention</h4>
+          <div class="value">Anonymous</div>
+        </div>
+      </div>
+      
+      <div class="privacy-box">
+        <h4>Whitelist-Only Payloads</h4>
+        <p>Only grid_code, crop, condition, and severity_band are accepted. Phone numbers, GPS coordinates, and any unknown fields are automatically rejected.</p>
+      </div>
+    </section>
+    
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        Ask Health Agent
+      </h2>
+      
+      <p class="assistant-note">Ask about regional disease advisories or submit anonymous outbreak signals. All payloads are strictly validated.</p>
+      
+      <p id="assistant-status" role="status">Connecting the health agent...</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-tools">
+          <div data-ns-slot="agents"></div>
+          <details class="assistant-settings">
+            <summary>Settings</summary>
+            <div data-ns-slot="settings"></div>
+          </details>
+        </div>
+        <div data-ns-slot="chat"></div>
+      </div>
+    </section>
+  </main>
+  
+  <footer>Outbreak Peer · FieldSense Mesh · Regional Agricultural Health</footer>
+</body>
+</html>

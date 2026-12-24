@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="FieldSense Mesh - Zero-cloud-cost crop leaf disease diagnosis with local ONNX inference.">
+  <title>FieldSense Mesh Hub</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="script.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="#">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+        <path d="M2 17l10 5 10-5"/>
+        <path d="M2 12l10 5 10-5"/>
+      </svg>
+      FieldSense <span>Mesh</span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="#diagnosis">Diagnosis</a>
+      <a href="#monitor">Privacy Monitor</a>
+      <a href="#assistant">Ask Assistant</a>
+    </nav>
+  </header>
+  
+  <main>
+    <!-- Intro -->
+    <section class="intro" aria-labelledby="welcome">
+      <p class="eyebrow">Zero-Cloud Local ML</p>
+      <h1 id="welcome">Crop leaf diagnosis.<br><span>Zero image uploads.</span></h1>
+      <p>Drop a leaf photo. Get a diagnosis. Your images never leave your browser. Real ONNX inference, real peer coordination, zero API key required.</p>
+    </section>
+    
+    <!-- Diagnosis Workspace -->
+    <section id="diagnosis" aria-labelledby="diagnosis-heading">
+      <h2 id="diagnosis-heading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+          <line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+        Leaf Diagnosis Workspace
+      </h2>
+      
+      <!-- 5 One-Click Sample Cards -->
+      <div class="sample-grid" role="group" aria-label="Sample leaf images">
+        <button class="sample-card" data-sample="tomato_healthy" data-label="Tomato" data-condition="Healthy">
+          <img src="./assets/samples/tomato_healthy.jpg" alt="Tomato healthy leaf" loading="lazy">
+          <div class="label">Tomato</div>
+          <div class="condition">Healthy</div>
+        </button>
+        <button class="sample-card" data-sample="tomato_early_blight" data-label="Tomato" data-condition="Early Blight">
+          <img src="./assets/samples/tomato_early_blight.jpg" alt="Tomato early blight leaf" loading="lazy">
+          <div class="label">Tomato</div>
+          <div class="condition">Early Blight</div>
+        </button>
+        <button class="sample-card" data-sample="potato_late_blight" data-label="Potato" data-condition="Late Blight">
+          <img src="./assets/samples/potato_late_blight.jpg" alt="Potato late blight leaf" loading="lazy">
+          <div class="label">Potato</div>
+          <div class="condition">Late Blight</div>
+        </button>
+        <button class="sample-card" data-sample="apple_cedar_rust" data-label="Apple" data-condition="Cedar Rust">
+          <img src="./assets/samples/apple_cedar_rust.jpg" alt="Apple cedar rust leaf" loading="lazy">
+          <div class="label">Apple</div>
+          <div class="condition">Cedar Rust</div>
+        </button>
+        <button class="sample-card" data-sample="tomato_mosaic_virus" data-label="Tomato" data-condition="Mosaic Virus">
+          <img src="./assets/samples/tomato_mosaic_virus.jpg" alt="Tomato mosaic virus leaf" loading="lazy">
+          <div class="label">Tomato</div>
+          <div class="condition">Mosaic Virus</div>
+        </button>
+      </div>
+      
+      <!-- Upload Zone -->
+      <div class="upload-zone" id="uploadZone" role="button" tabindex="0" aria-label="Upload leaf image">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17,8 12,3 7,8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <p><strong>Drop a leaf image here</strong> or click to select</p>
+        <p class="hint">Supports JPG, PNG, WebP • Max 10MB</p>
+        <input type="file" id="fileInput" accept="image/*">
+      </div>
+      
+      <!-- Action Buttons -->
+      <div class="action-row">
+        <button class="btn btn-primary" id="runDiagnosisBtn" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="5,3 19,12 5,21"/>
+          </svg>
+          Run Local Diagnosis
+        </button>
+        <button class="btn btn-secondary" id="runDemoBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="13,2 3,14 12,14 11,22 21,10 12,10"/>
+          </svg>
+          Run Instant 4-Origin Demo (No API Key)
+        </button>
+      </div>
+      
+      <!-- Result Grid -->
+      <div class="result-grid" id="resultGrid" style="display: none;">
+        <!-- Image Preview Card -->
+        <div class="result-card">
+          <h3>Leaf Preview</h3>
+          <canvas id="previewCanvas" width="224" height="224" style="width: 100%; max-width: 224px; border-radius: 8px; background: #f0f0f0;"></canvas>
+        </div>
+        
+        <!-- Diagnosis Results -->
+        <div class="result-card">
+          <h3>Local Vision Result</h3>
+          <div id="diagnosisResult" class="diagnosis-result">
+            <p class="placeholder">Run diagnosis to see results</p>
+          </div>
+        </div>
+        
+        <!-- Confidence Bars -->
+        <div class="result-card" style="grid-column: 1 / -1;">
+          <h3>Top-3 PlantVillage Predictions</h3>
+          <div id="confidenceBars" class="confidence-bars">
+            <p class="placeholder">Run diagnosis to see confidence breakdown</p>
+          </div>
+          <div id="metaRow" class="meta-row" style="display: none;">
+            <span class="chip model">Model: ONNX WASM Local</span>
+            <span class="chip" id="inferenceChip">Inference: -- ms</span>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Peer Summary -->
+      <div id="peerSummary" style="display: none;">
+        <h3 style="color: var(--forest-800); font-size: 1rem; margin: 1.5rem 0 0.75rem;">4-Origin Demo Results</h3>
+        <div class="peer-summary">
+          <div class="peer-card">
+            <h4>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+              </svg>
+              Hub (Local)
+            </h4>
+            <div class="value" id="hubResult">--</div>
+            <div class="detail" id="hubDetail">Vision inference</div>
+          </div>
+          <div class="peer-card">
+            <h4>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+              </svg>
+              Agronomy Peer
+            </h4>
+            <div class="value" id="agronomyResult">--</div>
+            <div class="detail" id="agronomyDetail">Treatment dosage</div>
+          </div>
+          <div class="peer-card">
+            <h4>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="1" y="3" width="15" height="13"/>
+                <polygon points="16,8 20,8 23,11 23,16 16,16"/>
+                <circle cx="5.5" cy="18.5" r="2.5"/>
+                <circle cx="18.5" cy="18.5" r="2.5"/>
+              </svg>
+              Co-op Peer
+            </h4>
+            <div class="value" id="coopResult">--</div>
+            <div class="detail" id="coopDetail">Stock & pricing</div>
+          </div>
+          <div class="peer-card">
+            <h4>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+              Outbreak Peer
+            </h4>
+            <div class="value" id="outbreakResult">--</div>
+            <div class="detail" id="outbreakDetail">Regional alerts</div>
+          </div>
+        </div>
+        
+        <!-- Consent Preview Card -->
+        <div id="consentCard" class="consent-card" style="display: none;">
+          <h4>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+            Interactive Consent Preview
+          </h4>
+          <p style="font-size: 0.85rem; color: #78350f; margin-bottom: 0.75rem;">
+            The following data will be sent to peer origins. Review before confirming.
+          </p>
+          <pre id="consentPayload">{}</pre>
+          <div class="actions">
+            <button class="btn btn-primary btn-small" id="confirmConsentBtn">Confirm & Proceed</button>
+            <button class="btn btn-secondary btn-small" id="cancelConsentBtn">Cancel</button>
+            <button class="btn btn-secondary btn-small" id="testPiiBtn">Test PII Rejection</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    
+    <!-- Privacy Monitor -->
+    <section id="monitor" aria-labelledby="monitor-heading">
+      <h2 id="monitor-heading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        </svg>
+        Live Origin-Hop & Privacy Boundary Monitor
+      </h2>
+      
+      <div class="privacy-monitor">
+        <div class="privacy-counters">
+          <div class="privacy-counter">
+            <span class="value" id="imageBytesCounter">0 B</span>
+            <span class="label">Image Bytes Uploaded</span>
+          </div>
+          <div class="privacy-counter">
+            <span class="value" id="piiCounter">0</span>
+            <span class="label">Private Identity Fields Sent</span>
+          </div>
+        </div>
+        
+        <h4 style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 0.5rem;">Cross-Origin Call Ledger</h4>
+        <div class="origin-ledger" id="originLedger">
+          <p class="placeholder" style="padding: 1rem; text-align: center;">No cross-origin calls yet</p>
+        </div>
+      </div>
+    </section>
+    
+    <!-- Assistant Panel -->
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        Live OAW Agent Panel
+      </h2>
+      
+      <div class="assistant-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="16" x2="12" y2="12"/>
+          <line x1="12" y1="8" x2="12.01" y2="8"/>
+        </svg>
+        <div>
+          <strong>Mozilla Otari BYOK:</strong> Use <code style="background: var(--forest-100); padding: 0.1rem 0.3rem; border-radius: 4px;">alibaba/qwen3.8-flash</code> with your Otari API key. Keys starting with <code style="background: var(--forest-100); padding: 0.1rem 0.3rem; border-radius: 4px;">otk_v1_eu_</code> route to EU endpoint. Your messages go to the LLM provider you configure below.
+        </div>
+      </div>
+      
+      <div class="starter-prompts">
+        <button class="starter-prompt" data-prompt="Diagnose Potato Late Blight for 2.5 acres, check organic dosage, co-op price, and regional alerts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="16" x2="12" y2="12"/>
+            <line x1="12" y1="8" x2="12.01" y2="8"/>
+          </svg>
+          Diagnose Potato Late Blight for 2.5 acres, check organic dosage, co-op price, and regional alerts
+        </button>
+        <button class="starter-prompt" data-prompt="What treatments are available for Tomato Early Blight and what's the co-op stock?">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="16" x2="12" y2="12"/>
+            <line x1="12" y1="8" x2="12.01" y2="8"/>
+          </svg>
+          What treatments are available for Tomato Early Blight and what's the co-op stock?
+        </button>
+        <button class="starter-prompt" data-prompt="Check regional advisories for corn diseases in grid AA-12">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="16" x2="12" y2="12"/>
+            <line x1="12" y1="8" x2="12.01" y2="8"/>
+          </svg>
+          Check regional advisories for corn diseases in grid AA-12
+        </button>
+      </div>
+      
+      <p id="assistant-status" role="status">Connecting the assistant...</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-tools">
+          <div data-ns-slot="agents"></div>
+          <details class="assistant-settings">
+            <summary>⚙ AI model settings</summary>
+            <div data-ns-slot="settings"></div>
+          </details>
+        </div>
+        <div data-ns-slot="chat"></div>
+      </div>
+    </section>
+  </main>
+  
+  <footer>
+    FieldSense Mesh · Zero-cloud-cost local ML for agriculture · 4-origin static agent mesh
+  </footer>
+</body>
+</html>
