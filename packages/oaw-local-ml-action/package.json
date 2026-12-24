@@ -1,0 +1,41 @@
+{
+  "name": "@oaw/local-ml-action",
+  "version": "1.0.0",
+  "description": "Zero-upload ONNX vision inference as an OAW website_* action. Run ML models entirely in-browser with zero bytes uploaded.",
+  "type": "module",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./index.js",
+      "types": "./index.d.ts"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md"
+  ],
+  "keywords": [
+    "oaw",
+    "onnx",
+    "wasm",
+    "machine-learning",
+    "browser",
+    "privacy",
+    "zero-upload",
+    "edge-inference"
+  ],
+  "author": "FieldSense Mesh",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/oaw/fieldmesh"
+  },
+  "peerDependencies": {
+    "onnxruntime-web": ">=1.17.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
