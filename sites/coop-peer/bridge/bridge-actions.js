@@ -74,7 +74,7 @@ class BridgeActions {
       description: "Reserve treatment packs for pickup at a co-op location. Returns a hold code valid for 24 hours. This action modifies inventory.",
       effect: "write",
       availability: "bridge",
-      callerOrigins: BridgeActions.CALLERS,
+      callerOrigins: BridgeActions.EVERY_SITE,
       inputSchema: {
         type: "object",
         additionalProperties: false,

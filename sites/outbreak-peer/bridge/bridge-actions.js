@@ -72,7 +72,7 @@ class BridgeActions {
       description: "Submits an anonymous disease outbreak signal. Whitelist-only - rejects unknown fields and PII patterns.",
       effect: "write",
       availability: "bridge",
-      callerOrigins: BridgeActions.CALLERS,
+      callerOrigins: BridgeActions.EVERY_SITE,
       inputSchema: {
         type: "object",
         additionalProperties: false,
