@@ -1,12 +1,282 @@
 // Page script for FieldSense Hub
 // Exports App.page for site-actions.js
 
-// Peer origins (4 distinct loopback hostnames for cookie isolation)
+// Peer origins (configured by configure-origins.mjs)
+// Using localhost with distinct ports for cookie isolation
 const PEER_ORIGINS = {
-  agronomy: 'http://127.0.0.1:4102',
-  coop: 'http://127.0.0.2:4103',
-  outbreak: 'http://127.0.0.3:4104'
+  agronomy: 'http://localhost:4102',
+  coop: 'http://localhost:4103',
+  outbreak: 'http://localhost:4104'
 };
+
+// OAW Action Bridge Protocol
+const PROTOCOL = 'nsdeploy-actions-v1';
+
+/**
+ * OAW Action Bridge Client
+ * Uses iframe + postMessage for read actions
+ * Uses popup + postMessage for write actions (requires user confirmation)
+ * No HTTP POST - all communication via MessageChannel
+ */
+class PeerBridgeClient {
+  constructor(peerOrigin, peerName) {
+    this.origin = peerOrigin;
+    this.name = peerName;
+    this.url = `${peerOrigin}/bridge/action-bridge.html`;
+    this.frame = null;
+    this.port = null;
+    this.pending = new Map();
+    this.seq = 0;
+    this.connectPromise = null;
+    this.popup = null;
+    this.closeWatch = null;
+    this.handshakeCleanup = null;
+    this.rejectHandshake = null;
+  }
+  
+  async connect() {
+    if (this.port) return;
+    if (this.connectPromise) return this.connectPromise;
+    
+    this.connectPromise = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        this.cleanup();
+        reject(new Error(`Bridge connection timeout for ${this.name}`));
+      }, 10000);
+      
+      // Store cleanup for abort
+      this.handshakeCleanup = () => {
+        clearTimeout(timeout);
+        window.removeEventListener('message', receiveReady);
+      };
+      this.rejectHandshake = reject;
+      
+      // Listen for ready message from bridge
+      const receiveReady = (event) => {
+        if (event.source !== this.frame?.contentWindow) return;
+        if (event.origin !== this.origin) return;
+        if (event.data?.protocol !== PROTOCOL || event.data?.type !== 'ready') return;
+        
+        window.removeEventListener('message', receiveReady);
+        
+        // Create MessageChannel and send connect message
+        const channel = new MessageChannel();
+        this.port = channel.port1;
+        
+        this.port.onmessage = ({ data }) => {
+          const pending = this.pending.get(data?.id);
+          if (!pending) return;
+          this.pending.delete(data.id);
+          clearTimeout(pending.timer);
+          data.ok ? pending.resolve(data.value) : pending.reject(new Error(data.error));
+        };
+        
+        this.frame.contentWindow.postMessage(
+          { protocol: PROTOCOL, type: 'connect' },
+          this.origin,
+          [channel.port2]
+        );
+        
+        clearTimeout(timeout);
+        this.handshakeCleanup = null;
+        this.rejectHandshake = null;
+        resolve();
+      };
+      
+      window.addEventListener('message', receiveReady);
+      
+      // Create hidden iframe
+      this.frame = document.createElement('iframe');
+      this.frame.hidden = true;
+      this.frame.title = `${this.name} action bridge`;
+      this.frame.sandbox = 'allow-scripts allow-same-origin';
+      this.frame.src = this.url;
+      document.body.append(this.frame);
+    });
+    
+    return this.connectPromise;
+  }
+  
+  /**
+   * Connect via popup for write actions
+   * Must be called synchronously from a user click handler
+   * @param {Window} popupWindow - Already opened popup window
+   */
+  async connectPopup(popupWindow) {
+    if (this.port) return;
+    
+    this.popup = popupWindow;
+    
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        this.cleanup();
+        reject(new Error(`Popup bridge connection timeout for ${this.name}`));
+      }, 120000); // Longer timeout for user interaction
+      
+      // Store cleanup for abort
+      this.handshakeCleanup = () => {
+        clearTimeout(timeout);
+        window.removeEventListener('message', receiveReady);
+      };
+      this.rejectHandshake = reject;
+      
+      // Listen for ready message from bridge popup
+      const receiveReady = (event) => {
+        if (event.source !== this.popup) return;
+        if (event.origin !== this.origin) return;
+        if (event.data?.protocol !== PROTOCOL || event.data?.type !== 'ready') return;
+        
+        window.removeEventListener('message', receiveReady);
+        
+        // Create MessageChannel and send connect message
+        const channel = new MessageChannel();
+        this.port = channel.port1;
+        
+        this.port.onmessage = ({ data }) => {
+          const pending = this.pending.get(data?.id);
+          if (!pending) return;
+          this.pending.delete(data.id);
+          clearTimeout(pending.timer);
+          data.ok ? pending.resolve(data.value) : pending.reject(new Error(data.error));
+        };
+        
+        this.popup.postMessage(
+          { protocol: PROTOCOL, type: 'connect' },
+          this.origin,
+          [channel.port2]
+        );
+        
+        clearTimeout(timeout);
+        this.handshakeCleanup = null;
+        this.rejectHandshake = null;
+        
+        // Watch for popup being closed
+        this.closeWatch = setInterval(() => {
+          if (this.popup?.closed) {
+            this.cleanup();
+          }
+        }, 500);
+        
+        resolve();
+      };
+      
+      window.addEventListener('message', receiveReady);
+    });
+  }
+  
+  /**
+   * Call an action with the specified effect
+   * @param {string} actionName - Action to call
+   * @param {object} args - Action arguments
+   * @param {string} effect - 'read' (iframe) or 'write' (popup)
+   * @param {Window} [popupWindow] - For write: opened popup window
+   */
+  async callWithEffect(actionName, args, effect = 'read', popupWindow = null) {
+    if (effect === 'write') {
+      if (!popupWindow) {
+        throw new Error('Popup window required for write actions');
+      }
+      await this.connectPopup(popupWindow);
+    } else {
+      await this.connect();
+    }
+    
+    const id = ++this.seq;
+    const payloadStr = JSON.stringify({ name: actionName, args });
+    const payloadBytes = new Blob([payloadStr]).size;
+    
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`Action ${actionName} timed out`));
+      }, 180000);
+      
+      this.pending.set(id, { resolve, reject, timer });
+      
+      this.port.postMessage({
+        id,
+        type: 'execute',
+        name: actionName,
+        args,
+        requestId: `req-${id}-${Date.now()}`,
+        slyData: {}
+      });
+      
+      // Log to Privacy Monitor
+      PrivacyMonitor.logCall(this.origin, actionName, payloadBytes);
+    });
+  }
+  
+  async call(actionName, args, effect = 'read', popupWindow = null) {
+    return this.callWithEffect(actionName, args, effect, popupWindow);
+  }
+  
+  cleanup() {
+    // Clear popup interval watcher
+    if (this.closeWatch) {
+      clearInterval(this.closeWatch);
+      this.closeWatch = null;
+    }
+    
+    // Reject any pending handshake
+    this.rejectHandshake?.(new Error('Bridge closed'));
+    this.rejectHandshake = null;
+    this.handshakeCleanup?.();
+    this.handshakeCleanup = null;
+    
+    this.port?.close();
+    this.port = null;
+    this.frame?.remove();
+    this.frame = null;
+    this.popup?.close();
+    this.popup = null;
+    this.connectPromise = null;
+    
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error('Bridge closed'));
+    }
+    this.pending.clear();
+  }
+}
+
+// Cache for bridge clients
+const bridgeClients = {};
+
+/**
+ * Call a peer origin action via OAW bridge
+ * @param {string} peerName - 'agronomy', 'coop', or 'outbreak'
+ * @param {string} actionName - Action to call
+ * @param {object} args - Action arguments
+ * @param {object} [options] - Optional settings
+ * @param {string} [options.effect='read'] - 'read' (iframe) or 'write' (popup)
+ * @param {Window} [options.popupWindow] - For write: opened popup window
+ * @returns {Promise<object>} Action result
+ */
+async function callPeerBridgeAction(peerName, actionName, args, { effect = 'read', popupWindow = null } = {}) {
+  const origin = PEER_ORIGINS[peerName];
+  if (!origin) {
+    throw new Error(`Unknown peer: ${peerName}`);
+  }
+  
+  // Get or create client
+  if (!bridgeClients[peerName]) {
+    bridgeClients[peerName] = new PeerBridgeClient(origin, peerName);
+  }
+  
+  return bridgeClients[peerName].call(actionName, args, effect, popupWindow);
+}
+
+// Export for configure-origins.mjs to update
+export function updatePeerOrigins(newOrigins) {
+  Object.assign(PEER_ORIGINS, newOrigins);
+  
+  // Cleanup existing clients so they reconnect with new origins
+  for (const client of Object.values(bridgeClients)) {
+    client.cleanup();
+  }
+  bridgeClients.length = 0;
+}
 
 class App {
   static page = {
@@ -88,32 +358,6 @@ const PrivacyMonitor = {
       </div>
     `).join('');
   }
-};
-
-// Override fetch to monitor cross-origin calls
-const originalFetch = window.fetch;
-window.fetch = async function(...args) {
-  const url = typeof args[0] === 'string' ? args[0] : args[0]?.url || 'unknown';
-  const options = args[1] || {};
-  
-  let outboundBytes = 0;
-  if (options.body) {
-    if (typeof options.body === 'string') {
-      outboundBytes = new Blob([options.body]).size;
-    } else if (options.body instanceof ArrayBuffer) {
-      outboundBytes = options.body.byteLength;
-    }
-  }
-  
-  const isPeerCall = Object.values(PEER_ORIGINS).some(origin => url.startsWith(origin));
-  if (isPeerCall) {
-    const originName = Object.entries(PEER_ORIGINS).find(([_, o]) => url.startsWith(o))?.[0] || 'peer';
-    const actionMatch = url.match(/action=([a-z_]+)/);
-    const action = actionMatch ? actionMatch[1] : url.split('/').pop().split('?')[0];
-    PrivacyMonitor.logCall(PEER_ORIGINS[originName] || url, action, outboundBytes);
-  }
-  
-  return originalFetch.apply(this, args);
 };
 
 // State
@@ -316,10 +560,9 @@ async function runFullDemo() {
     document.getElementById('hubDetail').textContent = `${diagnosis.confidence * 100}% confidence • ${diagnosis.inference_ms}ms`;
     PrivacyMonitor.logCall('local', 'diagnose_leaf', 0);
     
-    // Step 2: Call agronomy peer
+    // Step 2: Call agronomy peer via OAW bridge
     agronomyResult.textContent = 'Calling...';
     
-    const agronomyUrl = `${PEER_ORIGINS.agronomy}/agronomy_peer/bridge/action-bridge.html?action=calculate_dosage`;
     const agronomyPayload = {
       condition: diagnosis.condition.toLowerCase().replace(/ /g, '_'),
       area_ha: demoArea,
@@ -327,12 +570,7 @@ async function runFullDemo() {
       plantvillage_label: diagnosis.condition
     };
     
-    const agronomyResp = await fetch(agronomyUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(agronomyPayload)
-    });
-    const agronomyData = await agronomyResp.json();
+    const agronomyData = await callPeerBridgeAction('agronomy', 'calculate_dosage', agronomyPayload);
     
     if (agronomyData.ok) {
       agronomyResult.textContent = `${agronomyData.dosage.total_liters}L ${demoTreatmentType}`;
@@ -342,41 +580,29 @@ async function runFullDemo() {
       document.getElementById('agronomyDetail').textContent = agronomyData.reason || 'Failed';
     }
     
-    // Step 3: Call co-op peer
+    // Step 3: Call co-op peer via OAW bridge
     coopResult.textContent = 'Calling...';
     
     const treatmentId = agronomyData?.treatment_id || `${demoCrop}_late_blight`;
-    const coopUrl = `${PEER_ORIGINS.coop}/coop_peer/bridge/action-bridge.html?action=check_stock`;
     const coopPayload = { treatment_id: treatmentId, packs: Math.ceil(demoArea) };
     
-    const coopResp = await fetch(coopUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(coopPayload)
-    });
-    const coopData = await coopResp.json();
+    const coopData = await callPeerBridgeAction('coop', 'check_stock', coopPayload);
     
     if (coopData.ok !== false) {
-      const totalRupees = (coopData.price_paise * coopData.packs) / 100;
-      coopResult.textContent = `${coopData.stock} packs • ₹${totalRupees}`;
-      document.getElementById('coopDetail').textContent = `${coopData.availability} • ₹${coopData.price_paise / 100}/pack`;
+      const totalRupees = (coopData.pricePerPack * coopData.packs) / 100;
+      coopResult.textContent = `${coopData.packs} packs • ₹${totalRupees}`;
+      document.getElementById('coopDetail').textContent = `${coopData.available ? 'In Stock' : 'Limited'} • ₹${coopData.pricePerPack / 100}/pack`;
     } else {
       coopResult.textContent = 'Error';
       document.getElementById('coopDetail').textContent = coopData.reason || 'Failed';
     }
     
-    // Step 4: Call outbreak peer
+    // Step 4: Call outbreak peer via OAW bridge
     outbreakResult.textContent = 'Calling...';
     
-    const outbreakUrl = `${PEER_ORIGINS.outbreak}/outbreak_peer/bridge/action-bridge.html?action=check_advisories`;
     const outbreakPayload = { grid_code: demoGrid, crop: demoCrop };
     
-    const outbreakResp = await fetch(outbreakUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(outbreakPayload)
-    });
-    const outbreakData = await outbreakResp.json();
+    const outbreakData = await callPeerBridgeAction('outbreak', 'check_advisories', outbreakPayload);
     
     if (outbreakData.ok !== false && outbreakData.advisories) {
       outbreakResult.textContent = outbreakData.advisories.length > 0 
@@ -412,35 +638,79 @@ async function runFullDemo() {
     
     // Consent button handlers
     document.getElementById('confirmConsentBtn').onclick = async () => {
-      // Execute reserve_pickup
-      const reserveUrl = `${PEER_ORIGINS.coop}/coop_peer/bridge/action-bridge.html?action=reserve_pickup`;
-      const reserveResp = await fetch(reserveUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reservePayload)
-      });
-      const reserveData = await reserveResp.json();
+      // Open popups synchronously in click handler to avoid popup blockers
+      let coopPopup, outbreakPopup;
       
-      if (reserveData.ok) {
-        coopResult.textContent = `Hold: ${reserveData.hold_code}`;
-        document.getElementById('coopDetail').textContent = `Valid until ${new Date(reserveData.valid_until).toLocaleTimeString()}`;
+      try {
+        // Open coop popup first
+        coopPopup = window.open(
+          PEER_ORIGINS.coop + '/bridge/action-bridge.html',
+          '_blank',
+          'popup,width=700,height=650'
+        );
+        if (!coopPopup) {
+          document.getElementById('coopDetail').textContent = 'Allow popups for this site, then try again.';
+          return;
+        }
+        
+        // Execute reserve_pickup via popup bridge
+        const reserveData = await callPeerBridgeAction('coop', 'reserve_pickup', reservePayload, {
+          effect: 'write',
+          popupWindow: coopPopup
+        });
+        
+        if (reserveData.ok) {
+          coopResult.textContent = `Hold: ${reserveData.hold_code}`;
+          const expiresAt = new Date(Date.now() + reserveData.expires_in_hours * 60 * 60 * 1000);
+          document.getElementById('coopDetail').textContent = `Valid until ${expiresAt.toLocaleTimeString()}`;
+        } else {
+          coopResult.textContent = 'Reservation failed';
+          document.getElementById('coopDetail').textContent = reserveData.reason || 'Error';
+          consentCard.style.display = 'block'; // Keep visible on error
+          return;
+        }
+        
+        // Open outbreak popup
+        outbreakPopup = window.open(
+          PEER_ORIGINS.outbreak + '/bridge/action-bridge.html',
+          '_blank',
+          'popup,width=700,height=650'
+        );
+        if (!outbreakPopup) {
+          document.getElementById('outbreakDetail').textContent = 'Allow popups for this site, then try again.';
+          return;
+        }
+        
+        // Execute submit_anonymous_signal via popup bridge
+        const signalData = await callPeerBridgeAction('outbreak', 'submit_anonymous_signal', signalPayload, {
+          effect: 'write',
+          popupWindow: outbreakPopup
+        });
+        
+        if (signalData.ok) {
+          outbreakResult.textContent = 'Signal recorded';
+          document.getElementById('outbreakDetail').textContent = `ID: ${signalData.signal_id}`;
+        } else {
+          outbreakResult.textContent = 'Signal failed';
+          document.getElementById('outbreakDetail').textContent = signalData.reason || 'Error';
+          consentCard.style.display = 'block'; // Keep visible on error
+          return;
+        }
+        
+        // Success - hide consent card
+        consentCard.style.display = 'none';
+        
+      } catch (err) {
+        console.error('Consent execution error:', err);
+        // Show error but keep consent card visible
+        if (err.message.includes('declined') || err.message.includes('cancelled')) {
+          document.getElementById('coopDetail').textContent = 'User declined';
+          document.getElementById('outbreakDetail').textContent = 'User declined';
+        } else {
+          document.getElementById('coopDetail').textContent = err.message;
+        }
+        // Keep consent card visible on error
       }
-      
-      // Execute submit_anonymous_signal
-      const signalUrl = `${PEER_ORIGINS.outbreak}/outbreak_peer/bridge/action-bridge.html?action=submit_anonymous_signal`;
-      const signalResp = await fetch(signalUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(signalPayload)
-      });
-      const signalData = await signalResp.json();
-      
-      if (signalData.ok) {
-        outbreakResult.textContent = 'Signal recorded';
-        document.getElementById('outbreakDetail').textContent = `ID: ${signalData.signal_id}`;
-      }
-      
-      consentCard.style.display = 'none';
     };
     
     document.getElementById('cancelConsentBtn').onclick = () => {
@@ -449,27 +719,30 @@ async function runFullDemo() {
     
     // Test PII rejection
     document.getElementById('testPiiBtn').onclick = async () => {
-      const piiPayload = {
-        grid_code: demoGrid,
-        crop: demoCrop,
-        condition: diagnosis.condition.toLowerCase(),
-        severity_band: diagnosis.severity_band,
-        phone: '+1-555-FAKE',  // PII - should be rejected
-        gps_coordinates: '40.7128,-74.0060'  // PII - should be rejected
-      };
-      
-      const signalUrl = `${PEER_ORIGINS.outbreak}/outbreak_peer/bridge/action-bridge.html?action=submit_anonymous_signal`;
-      const signalResp = await fetch(signalUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(piiPayload)
-      });
-      const signalData = await signalResp.json();
-      
-      if (signalData.ok === false) {
-        alert(`PII Rejection Test PASSED:\n${signalData.reason}`);
-      } else {
-        alert('PII Rejection Test FAILED: PII was accepted');
+      try {
+        const piiPayload = {
+          grid_code: demoGrid,
+          crop: demoCrop,
+          condition: diagnosis.condition.toLowerCase(),
+          severity_band: diagnosis.severity_band,
+          phone: '+1-555-FAKE',  // PII - should be rejected
+          gps_coordinates: '40.7128,-74.0060'  // PII - should be rejected
+        };
+        
+        const signalData = await callPeerBridgeAction('outbreak', 'submit_anonymous_signal', piiPayload);
+        
+        if (signalData.ok === false) {
+          alert(`PII Rejection Test PASSED:\n${signalData.reason}`);
+        } else {
+          alert('PII Rejection Test FAILED: PII was accepted');
+        }
+      } catch (err) {
+        // Schema validation rejects unknown fields - this also counts as PII protection
+        if (err.message.includes('Unexpected arguments') || err.message.includes('phone') || err.message.includes('gps')) {
+          alert(`PII Rejection Test PASSED:\nSchema rejected unknown PII fields: ${err.message}`);
+        } else {
+          alert(`PII Test error: ${err.message}`);
+        }
       }
     };
     
