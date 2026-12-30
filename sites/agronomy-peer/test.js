@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { calculateDosage } from './app.js';
+import { registerActions } from './site-actions.js';
 
 test('calculateDosage returns correct pesticide dosage for rust', () => {
   const result = calculateDosage('rust', 10, 'pesticide');
@@ -40,4 +41,20 @@ test('calculateDosage rejects unknown condition', () => {
 test('calculateDosage calculates correct total for decimal area', () => {
   const result = calculateDosage('rust', 2.5, 'pesticide');
   assert.strictEqual(result.dosage.total_liters, 3.75);
+});
+
+test('calculate_dosage action accepts Cedar Apple Rust label in condition', () => {
+  const actions = new Map();
+  registerActions({ register: (action) => actions.set(action.name, action) });
+  const result = actions.get('calculate_dosage').execute({
+    condition: 'Cedar Apple Rust',
+    area_ha: 2.5,
+    treatment_type: 'organic'
+  });
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.treatment_id, 'cedar_apple_rust');
+  assert.strictEqual(result.dosage.rate_l_per_ha, 3);
+  assert.strictEqual(result.dosage.total_liters, 7.5);
+  assert.strictEqual(result.dosage.pre_harvest_interval_days, 7);
+  assert.strictEqual(result.dosage.max_applications_per_season, 5);
 });

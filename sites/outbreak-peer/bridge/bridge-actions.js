@@ -1,5 +1,5 @@
 // Actions shared with other agent sites through the action bridge.
-// The hub at localhost:4101 calls these from its page.
+// The hub calls these from its page.
 
 import {
   validateAnonymousSignal,
@@ -13,8 +13,6 @@ class BridgeActions {
   static CALLERS = [
     "http://localhost:4101"
   ];
-  
-  static EVERY_SITE = ["*"];
   
   static EVERY_SITE = ["*"];
 
@@ -70,7 +68,7 @@ class BridgeActions {
     return {
       name: "submit_anonymous_signal",
       description: "Submits an anonymous disease outbreak signal. Whitelist-only - rejects unknown fields and PII patterns.",
-      effect: "write",
+      effect: "irreversible",
       availability: "bridge",
       callerOrigins: BridgeActions.EVERY_SITE,
       inputSchema: {

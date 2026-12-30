@@ -8,6 +8,17 @@ import {
   getOutbreakState
 } from './engines/advisory-engine.mjs';
 
+function initOriginPill() {
+  const pill = document.getElementById('originPill');
+  if (pill) pill.textContent = window.location.host;
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initOriginPill, { once: true });
+} else {
+  initOriginPill();
+}
+
 class App {
   static page = {
     version: 1,

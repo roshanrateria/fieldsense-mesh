@@ -131,9 +131,11 @@ class SiteActions {
         let treatment_id = null;
         let normalizedCondition = args.condition;
         
-        // If PlantVillage label is provided, normalize it
-        if (args.plantvillage_label) {
-          const normalized = normalizeCondition(args.plantvillage_label);
+        // If PlantVillage label is provided, normalize it. Otherwise accept a
+        // PlantVillage label passed directly as condition.
+        const label = args.plantvillage_label || (normalizeCondition(args.condition) ? args.condition : null);
+        if (label) {
+          const normalized = normalizeCondition(label);
           if (normalized) {
             treatment_id = normalized.treatment_id;
             // Map to legacy condition for dosage lookup

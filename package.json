@@ -2,7 +2,22 @@
   "name": "fieldsense-mesh",
   "version": "1.0.0",
   "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev-servers.mjs",
+    "test:e2e": "node tests/e2e/run-e2e.mjs",
+    "test:e2e:prod": "node tests/e2e/run-e2e.mjs --prod",
+    "record:demo": "node scripts/record-demo.mjs",
+    "deploy:cf": "node scripts/deploy-cloudflare.mjs",
+    "report:conformance": "node scripts/save-conformance-report.mjs",
+    "video:capture": "node scripts/capture-final-scenes.mjs",
+    "video:build:tts": "node scripts/build-final-video.mjs --tts",
+    "video:build:human": "node scripts/build-final-video.mjs --voiceover",
+    "video:final": "node scripts/assemble-final-demo.mjs"
+  },
   "dependencies": {
     "onnxruntime-web": "^1.31.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.54.1"
   }
 }

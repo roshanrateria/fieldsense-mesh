@@ -38,19 +38,20 @@ test('createReservation succeeds for valid sprayable treatment', () => {
   const result = createReservation(
     'tomato_early_blight',
     2,
-    'Test Farmer',
+    'anon-test-token',
     'MAIN',
     1700000000000
   );
   assert.strictEqual(result.ok, true);
   assert.ok(result.hold_code.startsWith('COOP-'));
+  assert.strictEqual(result.anonymous_ref, 'anon-test-token');
 });
 
 test('createReservation fails for non-sprayable treatment', () => {
   const result = createReservation(
     'healthy_tomato',
     1,
-    'Test Farmer',
+    'anon-test-token',
     'MAIN',
     1700000000000
   );

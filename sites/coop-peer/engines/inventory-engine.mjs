@@ -52,6 +52,8 @@ export function checkStock(treatmentId, requestedPacks = 1) {
   }
 
   const treatmentInfo = getTreatmentInfo(treatmentId);
+  const requested = Number.isFinite(requestedPacks) && requestedPacks > 0 ? requestedPacks : 1;
+  const zeroTotal = calculateTotal(0, 0);
   
   // Non-sprayable treatments (healthy, viral, citrus greening)
   if (!treatmentInfo.sprayable) {
@@ -61,7 +63,13 @@ export function checkStock(treatmentId, requestedPacks = 1) {
       available: false,
       sprayable: false,
       packs: 0,
+      available_packs: 0,
+      requested_packs: requested,
       pricePerPack: 0,
+      unit_price_paise: 0,
+      unit_price_formatted: zeroTotal.formatted,
+      total_paise: 0,
+      total_formatted: zeroTotal.formatted,
       currency: 'INR',
       advisory: treatmentInfo.advisory || 'No chemical treatment available'
     };
@@ -76,13 +84,22 @@ export function checkStock(treatmentId, requestedPacks = 1) {
       available: false,
       sprayable: true,
       packs: 0,
+      available_packs: 0,
+      requested_packs: requested,
       pricePerPack: 0,
+      unit_price_paise: 0,
+      unit_price_formatted: zeroTotal.formatted,
+      total_paise: 0,
+      total_formatted: zeroTotal.formatted,
       currency: 'INR',
       advisory: 'Treatment known but not currently stocked'
     };
   }
 
-  const available = stock.packs >= requestedPacks;
+  const available = stock.packs >= requested;
+  // Total is always for the REQUESTED pack count, never the full available stock.
+  const total = calculateTotal(requested, stock.pricePerPack);
+  const unitPrice = calculateTotal(1, stock.pricePerPack);
   
   return {
     ok: true,
@@ -90,10 +107,15 @@ export function checkStock(treatmentId, requestedPacks = 1) {
     available,
     sprayable: true,
     packs: stock.packs,
+    available_packs: stock.packs,
+    requested_packs: requested,
     pricePerPack: stock.pricePerPack,
+    unit_price_paise: stock.pricePerPack,
+    unit_price_formatted: unitPrice.formatted,
     currency: 'INR',
-    requested: requestedPacks,
-    shortage: available ? 0 : requestedPacks - stock.packs
+    total_paise: total.totalPaise,
+    total_formatted: total.formatted,
+    shortage: available ? 0 : requested - stock.packs
   };
 }
 
@@ -178,8 +200,18 @@ export function validateReservationRequest(args) {
     errors.push('packs cannot exceed 100 per reservation');
   }
   
-  if (!args.farmer_name || args.farmer_name.trim().length === 0) {
-    errors.push('farmer_name is required');
+  if (args.farmer_name !== undefined) {
+    errors.push('farmer_name is not accepted; use an anonymous pickup_token');
+  }
+  
+  const pickupToken = typeof args.pickup_token === 'string'
+    ? args.pickup_token.trim()
+    : (typeof args.anonymous_ref === 'string' ? args.anonymous_ref.trim() : '');
+  
+  if (!pickupToken) {
+    errors.push('pickup_token or anonymous_ref is required');
+  } else if (pickupToken.length < 4 || pickupToken.length > 64) {
+    errors.push('pickup_token must be 4-64 characters');
   }
   
   if (!args.pickup_location || args.pickup_location.trim().length === 0) {
@@ -196,17 +228,17 @@ export function validateReservationRequest(args) {
  * Create a reservation hold.
  * @param {string} treatmentId - The treatment ID
  * @param {number} packs - Number of packs to reserve
- * @param {string} farmerName - Farmer's name
+ * @param {string} pickupToken - Anonymous pickup token (not PII)
  * @param {string} pickupLocation - Pickup location code
  * @param {number} timestamp - Unix timestamp in milliseconds
  * @returns {Object} Reservation result
  */
-export function createReservation(treatmentId, packs, farmerName, pickupLocation, timestamp = Date.now()) {
+export function createReservation(treatmentId, packs, pickupToken, pickupLocation, timestamp = Date.now()) {
   // Validate
   const validation = validateReservationRequest({
     treatment_id: treatmentId,
     packs,
-    farmer_name: farmerName,
+    pickup_token: pickupToken,
     pickup_location: pickupLocation
   });
   
@@ -252,9 +284,11 @@ export function createReservation(treatmentId, packs, farmerName, pickupLocation
     hold_code: holdCode,
     treatment_id: treatmentId,
     packs,
-    farmer_name: farmerName,
+    anonymous_ref: pickupToken.trim(),
+    pickup_token: pickupToken.trim(),
     pickup_location: pickupLocation,
     total_paise: total.totalPaise,
+    total_formatted: total.formatted,
     created_at: new Date(timestamp).toISOString(),
     status: 'active'
   };
@@ -269,7 +303,10 @@ export function createReservation(treatmentId, packs, farmerName, pickupLocation
     hold_code: holdCode,
     treatment_id: treatmentId,
     packs,
+    anonymous_ref: pickupToken.trim(),
     price: total,
+    total_paise: total.totalPaise,
+    total_formatted: total.formatted,
     pickup_location: pickupLocation,
     status: 'reserved',
     expires_in_hours: 24,

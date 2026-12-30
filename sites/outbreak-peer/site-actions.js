@@ -56,8 +56,8 @@ class SiteActions {
   static submitAnonymousSignalAction() {
     return {
       name: 'submit_anonymous_signal',
-      description: 'Submits an anonymous regional disease outbreak signal. STRICTLY WHITELIST-ONLY: rejects unknown fields, enforces grid_code format, validates crop/condition enums, and rejects all PII patterns (phone, email, GPS coordinates, image data). This is a write operation.',
-      effect: 'write',
+      description: 'Submits an anonymous regional disease outbreak signal. STRICTLY WHITELIST-ONLY: rejects unknown fields, enforces grid_code format, validates crop/condition enums, and rejects all PII patterns (phone, email, GPS coordinates, image data). This is an irreversible operation.',
+      effect: 'irreversible',
       inputSchema: {
         type: 'object',
         additionalProperties: false,

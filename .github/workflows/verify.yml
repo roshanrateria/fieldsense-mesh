@@ -1,0 +1,151 @@
+name: Verify
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ensure OAW reference runtime
+        run: |
+          if [ ! -f reference/agentic-web/skills/agentify-website/scripts/build_network.mjs ]; then
+            rm -rf reference/agentic-web
+            git clone --filter=blob:none https://github.com/cognizant-ai-labs/agentic-web.git reference/agentic-web
+            git -C reference/agentic-web checkout a54a1e499ad0f8166752795cb13210b87b4eb0e9
+          fi
+
+      - name: Vendored package sync
+        run: node scripts/sync-packages.mjs --check
+
+      - name: Package and peer unit tests
+        run: |
+          node --test \
+            packages/oaw-local-ml-action/test.js \
+            sites/agronomy-peer/test.js \
+            sites/agronomy-peer/engines/test-treatment-ids.mjs \
+            sites/agronomy-peer/engines/test-condition-normalization.mjs \
+            sites/coop-peer/test.js \
+            sites/coop-peer/test-contract.mjs \
+            sites/coop-peer/engines/test-inventory-engine.mjs \
+            sites/outbreak-peer/test.js \
+            sites/outbreak-peer/engines/test-advisory-engine.mjs
+
+      - name: Network builds and headers
+        run: |
+          node --input-type=module <<'NODE'
+          import { spawnSync } from 'node:child_process';
+          import { readFileSync } from 'node:fs';
+          import path from 'node:path';
+
+          const root = process.cwd();
+          const buildScript = path.join(
+            root,
+            'reference/agentic-web/skills/agentify-website/scripts/build_network.mjs'
+          );
+          const origins = [
+            { dir: 'hub', hocon: 'fieldsense_hub.hocon' },
+            { dir: 'agronomy-peer', hocon: 'agronomy_peer.hocon' },
+            { dir: 'coop-peer', hocon: 'coop_peer.hocon' },
+            { dir: 'outbreak-peer', hocon: 'outbreak_peer.hocon' }
+          ];
+          let failed = false;
+
+          for (const origin of origins) {
+            const siteDir = path.join(root, 'sites', origin.dir);
+            const result = spawnSync(
+              process.execPath,
+              [buildScript, origin.hocon, '--manifest', 'agent-manifest.json', '--check'],
+              { cwd: siteDir, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }
+            );
+            const output = `${result.stdout || ''}\n${result.stderr || ''}`;
+            process.stdout.write(output);
+            const warnings = output.split(/\r?\n/).filter(line => line.includes('WARNING:'));
+            if (result.status !== 0) {
+              console.error(`FAIL build_network --check: ${origin.dir} (exit ${result.status})`);
+              failed = true;
+            }
+            if (warnings.length > 0) {
+              console.error(`FAIL warnings in build_network --check: ${origin.dir} (${warnings.length})`);
+              failed = true;
+            }
+
+            const headers = readFileSync(path.join(siteDir, '_headers'), 'utf8');
+            if (!/^\s*Access-Control-Allow-Origin:\s*\*\s*$/im.test(headers)) {
+              console.error(`FAIL ${origin.dir}/_headers missing Access-Control-Allow-Origin: *`);
+              failed = true;
+            }
+            if (/^\s*(?:Cross-Origin-Opener-Policy|Cross-Origin-Embedder-Policy)\s*:/im.test(headers)) {
+              console.error(`FAIL ${origin.dir}/_headers contains COOP/COEP`);
+              failed = true;
+            }
+          }
+
+          if (failed) process.exit(1);
+          console.log('✓ All 4 network builds have zero warnings; _headers CORS/no-COOP/COEP checks pass');
+          NODE
+
+      - name: Repository hygiene
+        run: |
+          node --input-type=module <<'NODE'
+          import { readdirSync, readFileSync, statSync } from 'node:fs';
+          import path from 'node:path';
+
+          const sitesDir = path.join(process.cwd(), 'sites');
+          const maxBytes = 25 * 1024 * 1024;
+          const problems = [];
+          const keyPatterns = [
+            /AIza[0-9A-Za-z_-]{20,}/,
+            /AQ\.[0-9A-Za-z_-]{20,}/,
+            /\bsk-[A-Za-z0-9_-]{20,}/,
+            /\bgsk_[A-Za-z0-9]{20,}/,
+            /OTARI_API_KEY\s*=/,
+            /GEMINI_API_KEY\s*=/
+          ];
+
+          function walk(dir) {
+            for (const entry of readdirSync(dir, { withFileTypes: true })) {
+              const fullPath = path.join(dir, entry.name);
+              if (entry.isDirectory()) {
+                walk(fullPath);
+                continue;
+              }
+              const relative = path.relative(process.cwd(), fullPath).replace(/\\/g, '/');
+              const stats = statSync(fullPath);
+              if (entry.name.endsWith('.map')) problems.push(`Source map must not be deployed: ${relative}`);
+              if (stats.size > maxBytes) {
+                problems.push(`File exceeds 25 MiB: ${relative} (${(stats.size / 1024 / 1024).toFixed(2)} MiB)`);
+              }
+              if (stats.size <= 2 * 1024 * 1024) {
+                const content = readFileSync(fullPath, 'utf8');
+                for (const pattern of keyPatterns) {
+                  if (pattern.test(content)) problems.push(`Possible hardcoded API key in ${relative}: ${pattern}`);
+                }
+              }
+            }
+          }
+
+          walk(sitesDir);
+          if (problems.length > 0) {
+            for (const problem of problems) console.error(`FAIL ${problem}`);
+            process.exit(1);
+          }
+          console.log('✓ No .map files, no files >25 MiB, and no hardcoded API keys in sites/');
+          NODE

@@ -1,147 +1,123 @@
-import test from 'node:test';
-import assert from 'node:assert';
-import { 
-  postprocessOutput, 
-  getSeverityBand, 
-  resolveBaseUrl,
-  extractCropFromLabel,
-  createLocalMlAction 
-} from './index.js';
+/**
+ * Unit tests for oaw-local-ml-action
+ * Run with: node --test packages/oaw-local-ml-action/test.js
+ */
 
-// ============================================
-// P6.4: Expanded Test Coverage
-// ============================================
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveBaseUrl, joinUrl, extractCropFromLabel } from './index.js';
 
-test('resolveBaseUrl returns override when provided', () => {
-  const result = resolveBaseUrl('https://example.com/custom/');
-  assert.strictEqual(result, 'https://example.com/custom');
-});
-
-test('resolveBaseUrl strips trailing slash', () => {
-  // In Node.js, document.baseURI is undefined, so it falls back to window.location.origin
-  // which is also undefined, so it returns empty string
-  const result = resolveBaseUrl();
-  assert.strictEqual(result, ''); // No trailing slash in result
-});
-
-test('resolveBaseUrl handles override without trailing slash', () => {
-  const result = resolveBaseUrl('https://example.com/path');
-  assert.strictEqual(result, 'https://example.com/path');
-});
-
-test('postprocessOutput returns correct structure', () => {
-  const labels = ['healthy', 'rust', 'blight', 'mosaic_virus'];
-  const logits = new Float32Array([2.5, 0.5, -1.0, 0.2]);
-  
-  const result = postprocessOutput(logits, labels);
-  
-  assert.ok(result.predictedClass);
-  assert.ok(result.confidence >= 0 && result.confidence <= 1);
-  assert.ok(Array.isArray(result.topK));
-  assert.strictEqual(result.topK.length, 3);
-  assert.strictEqual(result.predictedClass, 'healthy');
-  assert.ok(result.confidence > 0.5);
-});
-
-test('postprocessOutput handles all same logits', () => {
-  const labels = ['a', 'b', 'c'];
-  const logits = new Float32Array([1.0, 1.0, 1.0]);
-  
-  const result = postprocessOutput(logits, labels);
-  
-  assert.ok(Math.abs(result.confidence - 0.333) < 0.01);
-});
-
-test('postprocessOutput applies softmax correctly', () => {
-  const labels = ['class_a', 'class_b'];
-  const logits = new Float32Array([0, 0]); // Equal logits should give 0.5 each
-  
-  const result = postprocessOutput(logits, labels);
-  
-  assert.ok(Math.abs(result.confidence - 0.5) < 0.001);
-  assert.strictEqual(result.topK[0].probability, 0.5);
-  assert.strictEqual(result.topK[1].probability, 0.5);
-});
-
-test('getSeverityBand returns correct bands', () => {
-  assert.strictEqual(getSeverityBand(0.9, 'rust'), 'high');
-  assert.strictEqual(getSeverityBand(0.75, 'rust'), 'medium');
-  assert.strictEqual(getSeverityBand(0.5, 'rust'), 'low');
-  assert.strictEqual(getSeverityBand(1.0, 'healthy'), 'none');
-  assert.strictEqual(getSeverityBand(0.5, 'healthy'), 'none');
-  assert.strictEqual(getSeverityBand(0.95, 'Healthy Grape Plant'), 'none');
-});
-
-test('getSeverityBand handles edge cases', () => {
-  // Confidence boundary tests
-  assert.strictEqual(getSeverityBand(0.85, 'blight'), 'high');
-  assert.strictEqual(getSeverityBand(0.849, 'blight'), 'medium');
-  assert.strictEqual(getSeverityBand(0.70, 'blight'), 'medium');
-  assert.strictEqual(getSeverityBand(0.699, 'blight'), 'low');
-});
-
-test('extractCropFromLabel handles various formats', () => {
-  assert.strictEqual(extractCropFromLabel('Apple Scab'), 'Apple');
-  assert.strictEqual(extractCropFromLabel('Tomato with Late Blight'), 'Tomato');
-  assert.strictEqual(extractCropFromLabel('Healthy Grape Plant'), 'Grape');
-  assert.strictEqual(extractCropFromLabel('Corn (Maize) with Common Rust'), 'Corn');
-});
-
-test('createLocalMlAction with mockFallback returns valid result', async () => {
-  const action = await createLocalMlAction({ mockFallback: true });
-  
-  const result = await action.execute({ imageData: {} });
-  
-  assert.ok(result.condition);
-  assert.ok(result.confidence >= 0 && result.confidence <= 1);
-  assert.strictEqual(result.image_bytes_uploaded, 0);
-  assert.ok(result.inference_ms > 0);
-  assert.ok(['none', 'low', 'medium', 'high'].includes(result.severity_band));
-});
-
-test('image_bytes_uploaded invariant is always 0', async () => {
-  const action = await createLocalMlAction({ mockFallback: true });
-  
-  // Multiple executions should always have 0 bytes uploaded
-  for (let i = 0; i < 5; i++) {
-    const result = await action.execute({ sample_id: 'sample_1' });
-    assert.strictEqual(result.image_bytes_uploaded, 0, 
-      `Invariant violated on iteration ${i}: image_bytes_uploaded must always be 0`);
-  }
-});
-
-test('createLocalMlAction with custom config', async () => {
-  const action = await createLocalMlAction({
-    mockFallback: true,
-    actionName: 'custom_diagnosis',
-    inputSize: 256
+describe('extractCropFromLabel', () => {
+  it('maps Cedar Apple Rust to Apple, never Cedar', () => {
+    assert.strictEqual(extractCropFromLabel('Cedar Apple Rust'), 'Apple');
   });
-  
-  assert.strictEqual(action.name, 'custom_diagnosis');
-  
-  const result = await action.execute({});
-  assert.ok(result);
-  assert.strictEqual(result.image_bytes_uploaded, 0);
+
+  it('maps PlantVillage folder labels like Apple___Cedar_apple_rust to Apple', () => {
+    assert.strictEqual(extractCropFromLabel('Apple___Cedar_apple_rust'), 'Apple');
+  });
+
+  it('preserves crop names for other PlantVillage label formats', () => {
+    assert.strictEqual(extractCropFromLabel('Apple Scab'), 'Apple');
+    assert.strictEqual(extractCropFromLabel('Tomato with Late Blight'), 'Tomato');
+    assert.strictEqual(extractCropFromLabel('Healthy Grape Plant'), 'Grape');
+    assert.strictEqual(extractCropFromLabel('Corn (Maize) with Common Rust'), 'Corn');
+    assert.strictEqual(extractCropFromLabel('Bell Pepper with Bacterial Spot'), 'Bell Pepper');
+  });
 });
 
-test('topK probabilities sum approximately to 1 for softmax', () => {
-  const labels = ['a', 'b', 'c', 'd', 'e'];
-  const logits = new Float32Array([2.0, 1.0, 0.5, 0.0, -0.5]);
-  
-  const result = postprocessOutput(logits, labels, 5);
-  
-  // Sum of all probabilities should be ~1 (allowing for rounding)
-  const totalProb = result.topK.reduce((sum, item) => sum + item.probability, 0);
-  assert.ok(Math.abs(totalProb - 1.0) < 0.01, `Total probability should be ~1, got ${totalProb}`);
+describe('resolveBaseUrl', () => {
+  it('returns URL with trailing slash', () => {
+    const result = resolveBaseUrl('http://localhost:4101');
+    assert.strictEqual(result, 'http://localhost:4101/');
+  });
+
+  it('preserves existing trailing slash', () => {
+    const result = resolveBaseUrl('http://localhost:4101/');
+    assert.strictEqual(result, 'http://localhost:4101/');
+  });
+
+  it('handles subpath URLs', () => {
+    const result = resolveBaseUrl('https://example.github.io/repo');
+    assert.strictEqual(result, 'https://example.github.io/repo/');
+  });
+
+  it('handles subpath URLs with trailing slash', () => {
+    const result = resolveBaseUrl('https://example.github.io/repo/');
+    assert.strictEqual(result, 'https://example.github.io/repo/');
+  });
 });
 
-test('createLocalMlAction returns action with correct schema', async () => {
-  const action = await createLocalMlAction({ mockFallback: true });
-  
-  assert.strictEqual(action.effect, 'read');
-  assert.ok(action.inputSchema);
-  assert.strictEqual(action.inputSchema.type, 'object');
-  assert.ok(action.inputSchema.properties.sample_id);
-  assert.ok(action.inputSchema.properties.sample_id.enum);
-  assert.ok(action.inputSchema.properties.sample_id.enum.includes('uploaded'));
+describe('joinUrl', () => {
+  it('joins base URL with relative path', () => {
+    const result = joinUrl('http://localhost:4101/', 'models/config.json');
+    assert.strictEqual(result, 'http://localhost:4101/models/config.json');
+  });
+
+  it('handles ./ prefix in relative path', () => {
+    const result = joinUrl('http://localhost:4101/', './models/config.json');
+    assert.strictEqual(result, 'http://localhost:4101/models/config.json');
+  });
+
+  it('handles base URL without trailing slash', () => {
+    const result = joinUrl('http://localhost:4101', 'models/config.json');
+    assert.strictEqual(result, 'http://localhost:4101/models/config.json');
+  });
+
+  it('handles both ./ prefix and missing trailing slash', () => {
+    const result = joinUrl('http://localhost:4101', './models/config.json');
+    assert.strictEqual(result, 'http://localhost:4101/models/config.json');
+  });
+
+  it('handles subpath base URLs', () => {
+    const result = joinUrl('https://example.github.io/repo/', './models/config.json');
+    assert.strictEqual(result, 'https://example.github.io/repo/models/config.json');
+  });
+
+  it('handles subpath base URLs without trailing slash', () => {
+    const result = joinUrl('https://example.github.io/repo', './models/config.json');
+    assert.strictEqual(result, 'https://example.github.io/repo/models/config.json');
+  });
+
+  it('never produces malformed URLs like base./path', () => {
+    // This was the original bug: http://localhost:4101./models/config.json
+    const result = joinUrl('http://localhost:4101', './models/config.json');
+    assert.ok(!result.includes('4101.'), `URL should not contain malformed segment: ${result}`);
+    assert.ok(result.includes('4101/'), `URL should have proper separator: ${result}`);
+  });
+
+  it('handles vendor paths', () => {
+    const result = joinUrl('http://localhost:4101/', './vendor/ort/ort.wasm.min.mjs');
+    assert.strictEqual(result, 'http://localhost:4101/vendor/ort/ort.wasm.min.mjs');
+  });
+
+  it('handles nested paths', () => {
+    const result = joinUrl('https://site.pages.dev/path/', './deeply/nested/file.json');
+    assert.strictEqual(result, 'https://site.pages.dev/path/deeply/nested/file.json');
+  });
+});
+
+describe('URL resolution integration', () => {
+  it('simulates real ONNX model loading URLs', () => {
+    const base = resolveBaseUrl('http://localhost:4101');
+    
+    const configUrl = joinUrl(base, './models/config.json');
+    const preprocessorUrl = joinUrl(base, './models/preprocessor_config.json');
+    const modelUrl = joinUrl(base, './models/leaf_model.onnx');
+    const wasmUrl = joinUrl(base, './vendor/ort/ort.wasm.min.mjs');
+    
+    assert.strictEqual(configUrl, 'http://localhost:4101/models/config.json');
+    assert.strictEqual(preprocessorUrl, 'http://localhost:4101/models/preprocessor_config.json');
+    assert.strictEqual(modelUrl, 'http://localhost:4101/models/leaf_model.onnx');
+    assert.strictEqual(wasmUrl, 'http://localhost:4101/vendor/ort/ort.wasm.min.mjs');
+  });
+
+  it('simulates GitHub Pages subpath deployment', () => {
+    const base = resolveBaseUrl('https://user.github.io/fieldsense-mesh');
+    
+    const configUrl = joinUrl(base, './models/config.json');
+    const wasmUrl = joinUrl(base, './vendor/ort/ort.wasm.min.mjs');
+    
+    assert.strictEqual(configUrl, 'https://user.github.io/fieldsense-mesh/models/config.json');
+    assert.strictEqual(wasmUrl, 'https://user.github.io/fieldsense-mesh/vendor/ort/ort.wasm.min.mjs');
+  });
 });

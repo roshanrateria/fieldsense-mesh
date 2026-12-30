@@ -1,5 +1,5 @@
 // Actions shared with other agent sites through the action bridge.
-// The hub at localhost:4101 calls these from its page.
+// The hub calls these from its page.
 
 import { normalizeCondition, isSupportedLabel } from '../engines/condition-normalization.mjs';
 import { getTreatmentInfo, isValidTreatmentId } from '../engines/treatment-ids.mjs';
@@ -115,9 +115,11 @@ class BridgeActions {
         let treatment_id = null;
         let normalizedCondition = args.condition;
         
-        // If PlantVillage label is provided, normalize it
-        if (args.plantvillage_label) {
-          const normalized = normalizeCondition(args.plantvillage_label);
+        // If PlantVillage label is provided, normalize it. Otherwise accept a
+        // PlantVillage label passed directly as condition.
+        const label = args.plantvillage_label || (normalizeCondition(args.condition) ? args.condition : null);
+        if (label) {
+          const normalized = normalizeCondition(label);
           if (normalized) {
             treatment_id = normalized.treatment_id;
             normalizedCondition = mapToLegacyCondition(normalized.condition, normalized.treatment_id);

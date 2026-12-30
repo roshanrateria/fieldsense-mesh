@@ -19,11 +19,14 @@
       </svg>
       FieldSense <span>Mesh</span>
     </a>
-    <nav aria-label="Main navigation">
-      <a href="#diagnosis">Diagnosis</a>
-      <a href="#monitor">Privacy Monitor</a>
-      <a href="#assistant">Ask Assistant</a>
-    </nav>
+    <div class="header-end">
+      <nav aria-label="Main navigation">
+        <a href="#diagnosis">Diagnosis</a>
+        <a href="#monitor">Privacy Monitor</a>
+        <a href="#assistant">Ask Assistant</a>
+      </nav>
+      <span class="origin-pill" id="originPill" title="This page's origin">localhost:4101</span>
+    </div>
   </header>
   
   <main>
@@ -199,6 +202,7 @@
             <button class="btn btn-secondary btn-small" id="cancelConsentBtn">Cancel</button>
             <button class="btn btn-secondary btn-small" id="testPiiBtn">Test PII Rejection</button>
           </div>
+          <div id="piiTestStatus" class="pii-status" role="status" aria-live="polite" hidden></div>
         </div>
       </div>
     </section>
@@ -252,13 +256,13 @@
       </div>
       
       <div class="starter-prompts">
-        <button class="starter-prompt" data-prompt="Diagnose Potato Late Blight for 2.5 acres, check organic dosage, co-op price, and regional alerts">
+        <button class="starter-prompt" data-prompt="Diagnose Potato Late Blight for 2.5 hectares (2.5 ha), check organic dosage, co-op price, and regional alerts">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"/>
             <line x1="12" y1="16" x2="12" y2="12"/>
             <line x1="12" y1="8" x2="12.01" y2="8"/>
           </svg>
-          Diagnose Potato Late Blight for 2.5 acres, check organic dosage, co-op price, and regional alerts
+          Diagnose Potato Late Blight for 2.5 hectares (2.5 ha), check organic dosage, co-op price, and regional alerts
         </button>
         <button class="starter-prompt" data-prompt="What treatments are available for Tomato Early Blight and what's the co-op stock?">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

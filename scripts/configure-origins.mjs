@@ -53,7 +53,8 @@ function parseArgs(argv) {
     coop: null,
     outbreak: null,
     config: null,
-    hostnameIsolation: false
+    hostnameIsolation: false,
+    sitesDir: null
   };
   
   let i = 0;
@@ -81,6 +82,9 @@ function parseArgs(argv) {
       case '--hostname-isolation':
         options.hostnameIsolation = true;
         break;
+      case '--sites-dir':
+        options.sitesDir = argv[++i];
+        break;
       default:
         if (!arg.startsWith('-') && !options.mode) {
           options.mode = arg;
@@ -92,29 +96,42 @@ function parseArgs(argv) {
   return options;
 }
 
+function normalizeUrl(value) {
+  return String(value || '').trim().replace(/\/+$/, '');
+}
+
+function normalizeConfig(config) {
+  return {
+    hub: normalizeUrl(config.hub),
+    agronomy: normalizeUrl(config.agronomy),
+    coop: normalizeUrl(config.coop),
+    outbreak: normalizeUrl(config.outbreak)
+  };
+}
+
 function getConfig(options) {
   if (options.mode === 'local') {
     // Use hostname isolation if explicitly requested
     if (options.hostnameIsolation) {
-      return LOCAL_CONFIG_HOSTNAME_ISOLATION;
+      return normalizeConfig(LOCAL_CONFIG_HOSTNAME_ISOLATION);
     }
-    return LOCAL_CONFIG;
+    return normalizeConfig(LOCAL_CONFIG);
   }
   
   if (options.mode === 'prod') {
     if (options.config) {
       const configPath = path.resolve(options.config);
       const content = fs.readFileSync(configPath, 'utf8');
-      return JSON.parse(content);
+      return normalizeConfig(JSON.parse(content));
     }
     
     if (options.hub && options.agronomy && options.coop && options.outbreak) {
-      return {
+      return normalizeConfig({
         hub: options.hub,
         agronomy: options.agronomy,
         coop: options.coop,
         outbreak: options.outbreak
-      };
+      });
     }
     
     throw new Error('Production mode requires --config or all four origin URLs');
@@ -139,10 +156,10 @@ function updateHocon(filePath, config, originName) {
       content = content.replace(linkLabelsMatch[0], newLinkLabels);
     }
     
-    // Update tools array peer URLs
-    content = content.replace(/http:\/\/[^,"'\s]+\/agronomy_peer/g, `${config.agronomy}/agronomy_peer`);
-    content = content.replace(/http:\/\/[^,"'\s]+\/coop_peer/g, `${config.coop}/coop_peer`);
-    content = content.replace(/http:\/\/[^,"'\s]+\/outbreak_peer/g, `${config.outbreak}/outbreak_peer`);
+    // Update tools array peer URLs (support both http:// and https://)
+    content = content.replace(/https?:\/\/[^,"'\s]+\/agronomy_peer/g, `${config.agronomy}/agronomy_peer`);
+    content = content.replace(/https?:\/\/[^,"'\s]+\/coop_peer/g, `${config.coop}/coop_peer`);
+    content = content.replace(/https?:\/\/[^,"'\s]+\/outbreak_peer/g, `${config.outbreak}/outbreak_peer`);
   }
   
   fs.writeFileSync(filePath, content, 'utf8');
@@ -178,6 +195,23 @@ function updateBridgeActions(filePath, config, originName) {
   console.log(`  ✓ Updated ${path.basename(filePath)}`);
 }
 
+function updateHubScript(filePath, config) {
+  let content = fs.readFileSync(filePath, 'utf8');
+  
+  // Update PEER_ORIGINS object
+  const peerOriginsMatch = content.match(/const PEER_ORIGINS\s*=\s*\{[^}]*\}/s);
+  if (peerOriginsMatch) {
+    const newPeerOrigins = `const PEER_ORIGINS = {
+  agronomy: '${config.agronomy}',
+  coop: '${config.coop}',
+  outbreak: '${config.outbreak}'
+}`;
+    content = content.replace(peerOriginsMatch[0], newPeerOrigins);
+    fs.writeFileSync(filePath, content, 'utf8');
+    console.log(`  ✓ Updated script.js PEER_ORIGINS`);
+  }
+}
+
 function updateLinksJson(filePath, config, originName, networkName) {
   // links.json is typically minimal, just ensure it exists
   const links = {
@@ -197,14 +231,13 @@ function buildNetwork(siteDir) {
     return false;
   }
   
-  const result = spawnSync('node', [
+  const result = spawnSync(process.execPath, [
     path.join(SKILL_DIR, 'scripts/build_network.mjs'),
     hoconFile,
     '--manifest', 'agent-manifest.json'
   ], {
     cwd: siteDir,
-    stdio: 'inherit',
-    shell: true
+    stdio: 'inherit'
   });
   
   return result.status === 0;
@@ -235,10 +268,12 @@ function main() {
   console.log(`  Agronomy: ${config.agronomy}`);
   console.log(`  Co-op:    ${config.coop}`);
   console.log(`  Outbreak: ${config.outbreak}\n`);
+
+  const sitesDir = options.sitesDir ? path.resolve(options.sitesDir) : SITES_DIR;
   
   // Update each origin
   for (const origin of ORIGINS) {
-    const siteDir = path.join(SITES_DIR, origin.dir);
+    const siteDir = path.join(sitesDir, origin.dir);
     
     if (!fs.existsSync(siteDir)) {
       console.log(`⊘ ${origin.name} not found at ${siteDir}`);
@@ -272,19 +307,40 @@ function main() {
     if (fs.existsSync(linksPath)) {
       updateLinksJson(linksPath, config, origin.name, origin.networkName);
     }
+    
+    // Update hub script.js peer origins
+    if (origin.name === 'hub') {
+      const scriptPath = path.join(siteDir, 'script.js');
+      if (fs.existsSync(scriptPath)) {
+        updateHubScript(scriptPath, config);
+      }
+    }
   }
   
   // Rebuild all networks
   console.log('\nRebuilding networks...');
+  const failedBuilds = [];
   for (const origin of ORIGINS) {
-    const siteDir = path.join(SITES_DIR, origin.dir);
+    const siteDir = path.join(sitesDir, origin.dir);
     if (fs.existsSync(siteDir)) {
       console.log(`\nBuilding ${origin.name}...`);
-      buildNetwork(siteDir);
+      if (!buildNetwork(siteDir)) {
+        failedBuilds.push(origin.name);
+      }
     }
+  }
+
+  if (failedBuilds.length > 0) {
+    console.error(`\n✗ Network build failed for: ${failedBuilds.join(', ')}\n`);
+    process.exit(1);
   }
   
   console.log('\n✓ Configuration complete\n');
 }
 
-main();
+try {
+  main();
+} catch (err) {
+  console.error(`\n✗ Configuration failed: ${err.message}\n`);
+  process.exit(1);
+}

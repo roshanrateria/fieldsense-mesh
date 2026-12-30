@@ -1,4 +1,14 @@
-./reference/*
+/reference/
 node_modules/
 *.onnx
+!sites/hub/models/leaf_model.onnx
 .DS_Store
+.env
+.env.*
+demo/video/
+presentation/node_modules/
+presentation/dist/
+test-results/
+*.log
+npm-debug.log*
+.wrangler/

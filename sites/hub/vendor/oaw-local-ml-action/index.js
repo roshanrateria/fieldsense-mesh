@@ -28,15 +28,31 @@ let config = {
  * Resolve a URL relative to document.baseURI
  * Enables deployment on root domains or GitHub Pages subpaths
  * @param {string} override - Optional explicit override URL
- * @returns {string} Base URL without trailing slash
+ * @returns {string} Base URL with trailing slash for proper URL resolution
  */
 export function resolveBaseUrl(override) {
   const base = override 
     ? override 
     : ((typeof document !== 'undefined' && document.baseURI) 
       ? document.baseURI 
-      : (typeof window !== 'undefined' ? window.location.origin : ''));
-  return base.endsWith('/') ? base.slice(0, -1) : base;
+      : (typeof window !== 'undefined' ? window.location.href : ''));
+  // Ensure trailing slash for proper URL resolution
+  return base.endsWith('/') ? base : base + '/';
+}
+
+/**
+ * Join a base URL with a relative path, handling ./ prefixes correctly
+ * Uses URL constructor for proper resolution
+ * @param {string} baseUrl - Base URL (with or without trailing slash)
+ * @param {string} relativePath - Relative path (with or without ./ prefix)
+ * @returns {string} Properly resolved URL
+ */
+export function joinUrl(baseUrl, relativePath) {
+  // Ensure base has trailing slash for URL constructor
+  const base = baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
+  // Strip leading ./ if present since URL constructor handles it
+  const path = relativePath.startsWith('./') ? relativePath.slice(2) : relativePath;
+  return new URL(path, base).href;
 }
 
 /**
@@ -93,28 +109,58 @@ export function getSeverityBand(confidence, condition) {
   return 'low';
 }
 
+const PLANTVILLAGE_CROPS = [
+  'Bell Pepper',
+  'Blueberry',
+  'Raspberry',
+  'Strawberry',
+  'Soybean',
+  'Potato',
+  'Tomato',
+  'Squash',
+  'Cherry',
+  'Orange',
+  'Peach',
+  'Apple',
+  'Grape',
+  'Corn'
+];
+
 /**
  * Extract crop name from PlantVillage label
- * e.g., "Apple Scab" -> "Apple", "Tomato with Late Blight" -> "Tomato"
+ * e.g., "Apple Scab" -> "Apple", "Tomato with Late Blight" -> "Tomato",
+ * "Cedar Apple Rust" -> "Apple", "Apple___Cedar_apple_rust" -> "Apple"
  */
 export function extractCropFromLabel(label) {
-  // Handle "Healthy X" pattern
-  if (label.startsWith('Healthy ')) {
-    return label.replace('Healthy ', '').replace(' Plant', '');
+  const normalized = String(label ?? '')
+    .replace(/_/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!normalized) return 'Unknown';
+
+  // Match known PlantVillage crop names anywhere in the label. Some disease
+  // names start with another plant name (e.g. "Cedar Apple Rust" is an Apple
+  // disease), and PlantVillage folder labels use underscores.
+  const knownCrop = PLANTVILLAGE_CROPS.find(crop =>
+    new RegExp(`\\b${crop}\\b`, 'i').test(normalized)
+  );
+  if (knownCrop) return knownCrop;
+
+  // Handle "Healthy X" pattern for crops not in the list above
+  if (/^healthy\s+/i.test(normalized)) {
+    return normalized.replace(/^healthy\s+/i, '').replace(/\s+plant$/i, '').trim() || 'Unknown';
   }
+
   // Handle "X with Y" pattern
-  const withMatch = label.match(/^(.+?)\s+with\s+/);
+  const withMatch = normalized.match(/^(.+?)\s+with\s+/i);
   if (withMatch) {
-    // Extract just the crop name, removing parentheses content like "(Maize)"
-    const cropPart = withMatch[1];
-    return cropPart.split(' ')[0];
+    const cropPart = withMatch[1].replace(/\([^)]*\)/g, '').trim();
+    return cropPart.split(/\s+/)[0] || 'Unknown';
   }
-  // Handle simple "Crop Condition" pattern (e.g., "Apple Scab")
-  const parts = label.split(' ');
-  if (parts.length >= 2 && !['with', 'and', 'or'].includes(parts[1].toLowerCase())) {
-    return parts[0];
-  }
-  return parts[0] || 'Unknown';
+
+  // Fallback to the first word of "Crop Condition" or a bare label
+  return normalized.split(/\s+/)[0] || 'Unknown';
 }
 
 /**
@@ -209,17 +255,17 @@ async function loadModelResources() {
     const wasmBase = resolveBaseUrl(config.wasmBaseUrl);
     const modelBase = resolveBaseUrl(config.modelBaseUrl);
     
-    // Dynamic import of self-hosted ONNX runtime
-    const ort = await import(`${wasmBase}/vendor/ort/ort.wasm.min.mjs`);
+    // Dynamic import of self-hosted ONNX runtime using proper URL resolution
+    const ort = await import(joinUrl(wasmBase, './vendor/ort/ort.wasm.min.mjs'));
     
     // Configure for single-threaded WASM (no COOP/COEP required)
     ort.env.wasm.numThreads = 1;
-    ort.env.wasm.wasmPaths = `${wasmBase}/vendor/ort/`;
+    ort.env.wasm.wasmPaths = joinUrl(wasmBase, './vendor/ort/');
     
-    // Load config files in parallel
+    // Load config files in parallel using proper URL resolution
     const [configResp, preprocessorResp] = await Promise.all([
-      fetch(`${modelBase}${config.configPath}`),
-      fetch(`${modelBase}${config.preprocessorPath}`)
+      fetch(joinUrl(modelBase, config.configPath)),
+      fetch(joinUrl(modelBase, config.preprocessorPath))
     ]);
     
     if (!configResp.ok) throw new Error(`Failed to load config.json: ${configResp.status}`);
@@ -228,8 +274,8 @@ async function loadModelResources() {
     const modelConfig = await configResp.json();
     const preprocessor = await preprocessorResp.json();
     
-    // Create ONNX session
-    const session = await ort.InferenceSession.create(`${modelBase}${config.modelPath}`, {
+    // Create ONNX session using proper URL resolution
+    const session = await ort.InferenceSession.create(joinUrl(modelBase, config.modelPath), {
       executionProviders: ['wasm'],
       graphOptimizationLevel: 'all'
     });
@@ -314,7 +360,7 @@ export async function createLocalMlAction(options = {}) {
         
         // Dynamic import for ort.Tensor
         const wasmBase = resolveBaseUrl(config.wasmBaseUrl);
-        const ort = await import(`${wasmBase}/vendor/ort/ort.wasm.min.mjs`);
+        const ort = await import(joinUrl(wasmBase, './vendor/ort/ort.wasm.min.mjs'));
         const tensor = new ort.Tensor('float32', tensorData, [1, 3, imageSize, imageSize]);
         
         // Run inference
@@ -418,5 +464,6 @@ export default {
   preprocessImage,
   extractCropFromLabel,
   resolveBaseUrl,
+  joinUrl,
   configure
 };

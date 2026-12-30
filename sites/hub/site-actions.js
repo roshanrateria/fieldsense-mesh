@@ -1,14 +1,8 @@
 // Registers this website's operations with the agent runtime.
 // agent-manifest.json loads this module through "actions.module".
 
-// Mock page state for the hub
-const hubState = {
-  today: new Date().toISOString().split('T')[0],
-  version: 1,
-  partner_links: {
-    agronomy_peer: "http://127.0.0.1:4102"
-  }
-};
+import { extractCropFromLabel } from './vendor/oaw-local-ml-action/index.js';
+import { App } from './script.js';
 
 /**
  * Determine severity band based on confidence and condition
@@ -18,28 +12,6 @@ function getSeverityBand(confidence, condition) {
   if (confidence >= 0.85) return 'high';
   if (confidence >= 0.70) return 'medium';
   return 'low';
-}
-
-/**
- * Extract crop name from PlantVillage label
- * e.g., "Apple Scab" -> "Apple", "Tomato with Late Blight" -> "Tomato"
- */
-function extractCropFromLabel(label) {
-  // Handle "Healthy X" pattern
-  if (label.startsWith('Healthy ')) {
-    return label.replace('Healthy ', '').replace(' Plant', '');
-  }
-  // Handle "X with Y" pattern
-  const withMatch = label.match(/^(.+?)\s+with\s+/);
-  if (withMatch) {
-    return withMatch[1];
-  }
-  // Handle simple "Crop Condition" pattern (e.g., "Apple Scab")
-  const parts = label.split(' ');
-  if (parts.length >= 2 && !['with', 'and', 'or'].includes(parts[1].toLowerCase())) {
-    return parts[0];
-  }
-  return parts[0] || 'Unknown';
 }
 
 // Runtime state for current image (held in browser memory, never uploaded)
@@ -225,7 +197,7 @@ class SiteActions {
         properties: {},
         additionalProperties: false
       },
-      execute: () => ({ ...hubState })
+      execute: () => App.page.getState()
     };
   }
 

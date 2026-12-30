@@ -11,6 +11,17 @@ import {
   getStockedTreatmentIds
 } from './engines/inventory-engine.mjs';
 
+function initOriginPill() {
+  const pill = document.getElementById('originPill');
+  if (pill) pill.textContent = window.location.host;
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initOriginPill, { once: true });
+} else {
+  initOriginPill();
+}
+
 class App {
   static page = {
     version: 1,
@@ -27,12 +38,17 @@ class App {
       return calculateTotal(packs, pricePerPack);
     },
     
-    reservePickup(treatmentId, packs, farmerName) {
-      const validation = validateReservationRequest({ treatment_id: treatmentId, packs, farmer_name: farmerName });
+    reservePickup(treatmentId, packs, pickupToken, pickupLocation = 'MAIN') {
+      const validation = validateReservationRequest({
+        treatment_id: treatmentId,
+        packs,
+        pickup_token: pickupToken,
+        pickup_location: pickupLocation
+      });
       if (!validation.valid) {
-        return { ok: false, reason: validation.reason };
+        return { ok: false, reason: validation.errors.join('; ') };
       }
-      return createReservation(treatmentId, packs, farmerName);
+      return createReservation(treatmentId, packs, pickupToken, pickupLocation);
     }
   };
 }

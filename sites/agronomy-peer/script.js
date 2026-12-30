@@ -1,6 +1,17 @@
 // Page script for Agronomy Peer
 // Exports App.page for site-actions.js
 
+function initOriginPill() {
+  const pill = document.getElementById('originPill');
+  if (pill) pill.textContent = window.location.host;
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initOriginPill, { once: true });
+} else {
+  initOriginPill();
+}
+
 const DOSAGE_TABLE = {
   rust: {
     pesticide: { rate_l_per_ha: 1.5, pre_harvest_days: 14, max_applications: 3 },

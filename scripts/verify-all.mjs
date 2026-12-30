@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Verification script for FieldSense Mesh.
- * Runs build checks, unit tests, and OAW conformance checks.
+ * Runs package sync checks, build checks, unit tests, and optionally
+ * OAW conformance and partner bridge checks.
  * 
  * Usage:
  *   node scripts/verify-all.mjs           # Build checks and unit tests only
@@ -19,30 +20,30 @@ const ROOT = path.join(__dirname, '..');
 const SITES_DIR = path.join(ROOT, 'sites');
 const SKILL_DIR = path.join(ROOT, 'reference/agentic-web/skills/agentify-website');
 const REFERENCE_RUNTIME = path.join(SKILL_DIR, 'runtime');
+const SYNC_PACKAGES_SCRIPT = path.join(ROOT, 'scripts/sync-packages.mjs');
+const BUILD_NETWORK_SCRIPT = path.join(SKILL_DIR, 'scripts/build_network.mjs');
+const CHECK_SITE_SCRIPT = path.join(ROOT, 'reference/agentic-web/conformance/check_site.mjs');
+const CHECK_PARTNER_SCRIPT = path.join(SKILL_DIR, 'scripts/check_partner.mjs');
 
 let exitCode = 0;
 let passCount = 0;
 let failCount = 0;
 
-function runCommand(cmd, args, options = {}) {
-  const result = spawnSync(cmd, args, {
-    stdio: 'inherit',
-    shell: true,
-    cwd: options.cwd || ROOT,
-    ...options
-  });
-  return result.status;
+function stripAnsi(text) {
+  return String(text || '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
 }
 
-function runCommandCapture(cmd, args, options = {}) {
-  const result = spawnSync(cmd, args, {
-    stdio: ['pipe', 'pipe', 'pipe'],
-    shell: true,
+function runNode(args, options = {}) {
+  const result = spawnSync(process.execPath, args, {
+    stdio: options.capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     cwd: options.cwd || ROOT,
     encoding: 'utf8',
-    ...options
+    env: { ...process.env, NO_COLOR: '1', ...(options.env || {}) }
   });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  if (result.error) {
+    throw new Error(`Failed to start node ${args[0] || ''}: ${result.error.message}`);
+  }
+  return result;
 }
 
 /**
@@ -113,6 +114,27 @@ async function compareDirectories(dir1, dir2, relativePath = '') {
 }
 
 /**
+ * P0: Verify vendored packages are in sync without copying files.
+ */
+function checkPackageSync() {
+  console.log('\n=== Package Vendor Sync Check ===\n');
+  console.log('Running scripts/sync-packages.mjs --check...');
+  const result = runNode([SYNC_PACKAGES_SCRIPT, '--check'], { capture: true });
+  const output = stripAnsi(`${result.stdout || ''}\n${result.stderr || ''}`).trim();
+  if (output) {
+    console.log(output.split(/\r?\n/).map(line => `  ${line}`).join('\n'));
+  }
+  if (result.status === 0) {
+    console.log('  ✓ PASS: vendored packages are in sync\n');
+    passCount++;
+    return true;
+  }
+  console.log(`  ✗ FAIL: sync-packages --check exited with status ${result.status}\n`);
+  failCount++;
+  return false;
+}
+
+/**
  * P7.3.1: Verify runtime/ directories match reference exactly.
  */
 async function verifyRuntimeIntegrity() {
@@ -155,10 +177,30 @@ async function verifyRuntimeIntegrity() {
 }
 
 /**
+ * Local-mode hub config still points at loopback partner URLs, so build_network
+ * emits one "Before hosting:" note per partner. These are expected locally;
+ * anything else (WARNING:, non-loopback URLs, notes on peer sites) is a failure.
+ */
+function isAllowedLocalBeforeHostingLine(originName, line) {
+  if (originName !== 'hub') return false;
+  const match = line.match(/^\s*Before hosting:\s+(http:\/\/[^\s]+)\s+works only on this machine\./);
+  if (!match) return false;
+  try {
+    const url = new URL(match[1]);
+    if (url.protocol !== 'http:') return false;
+    if (url.hostname !== 'localhost' && url.hostname !== '127.0.0.1') return false;
+    const network = url.pathname.replace(/^\/+|\/+$/g, '');
+    return ['agronomy_peer', 'coop_peer', 'outbreak_peer'].includes(network);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * P7.3.2: Run build_network.mjs --check on all 4 origins.
  */
 function verifyNetworkBuilds() {
-  console.log('\n=== P7.3.2: Network Build Check ===\n');
+  console.log('\n=== P7.3.2: Network Build Checks ===\n');
   
   const origins = [
     { name: 'hub', hocon: 'fieldsense_hub.hocon' },
@@ -170,19 +212,45 @@ function verifyNetworkBuilds() {
   let allPass = true;
   
   for (const origin of origins) {
-    console.log(`Building ${origin.name}...`);
-    const result = runCommand('node', [
-      path.join(SKILL_DIR, 'scripts/build_network.mjs'),
+    console.log(`Checking ${origin.name}...`);
+    const result = runNode([
+      BUILD_NETWORK_SCRIPT,
       origin.hocon,
       '--manifest', 'agent-manifest.json',
       '--check'
-    ], { cwd: path.join(SITES_DIR, origin.name) });
-    
-    if (result === 0) {
-      console.log(`  ✓ PASS: ${origin.name} network build\n`);
+    ], { cwd: path.join(SITES_DIR, origin.name), capture: true });
+
+    const combined = stripAnsi(`${result.stdout || ''}\n${result.stderr || ''}`);
+    const lines = combined.split(/\r?\n/);
+    if (combined.trim()) {
+      console.log(lines.map(line => `    ${line}`).join('\n'));
+    }
+
+    const problems = [];
+    if (result.status !== 0) {
+      problems.push(`build_network --check exited with status ${result.status}`);
+    }
+    const warnings = lines.filter(line => line.includes('WARNING:'));
+    if (warnings.length) {
+      problems.push(`${warnings.length} WARNING: line(s) found`);
+    }
+    const beforeHosting = lines.filter(line => line.includes('Before hosting:'));
+    const unexpectedNotes = beforeHosting.filter(
+      line => !isAllowedLocalBeforeHostingLine(origin.name, line)
+    );
+    if (unexpectedNotes.length) {
+      problems.push(`${unexpectedNotes.length} unexpected "Before hosting:" line(s) found`);
+    }
+    const allowedNotes = beforeHosting.length - unexpectedNotes.length;
+
+    if (problems.length === 0) {
+      const noteSummary = allowedNotes
+        ? ` (${allowedNotes} expected local-mode hub note(s))`
+        : '';
+      console.log(`  ✓ PASS: ${origin.name} network build${noteSummary}\n`);
       passCount++;
     } else {
-      console.log(`  ✗ FAIL: ${origin.name} network build\n`);
+      console.log(`  ✗ FAIL: ${origin.name} network build: ${problems.join('; ')}\n`);
       failCount++;
       allPass = false;
     }
@@ -214,13 +282,13 @@ function runAllTests() {
     }
     
     console.log(`Testing ${testFile}...`);
-    const result = runCommand('node', ['--test', testFile]);
+    const result = runNode(['--test', testFile]);
     
-    if (result === 0) {
+    if (result.status === 0) {
       console.log(`  ✓ PASS: ${testFile}\n`);
       passCount++;
     } else {
-      console.log(`  ✗ FAIL: ${testFile}\n`);
+      console.log(`  ✗ FAIL: ${testFile} (exit ${result.status})\n`);
       failCount++;
       allPass = false;
     }
@@ -248,17 +316,17 @@ function runConformanceChecks() {
   
   for (const origin of origins) {
     console.log(`Checking ${origin.name} (${origin.url})...`);
-    const result = runCommand('node', [
-      path.join(ROOT, 'reference/agentic-web/conformance/check_site.mjs'),
+    const result = runNode([
+      CHECK_SITE_SCRIPT,
       origin.url,
       '--local-site'
     ]);
     
-    if (result === 0) {
+    if (result.status === 0) {
       console.log(`  ✓ PASS: ${origin.name} conformance\n`);
       passCount++;
     } else {
-      console.log(`  ✗ FAIL: ${origin.name} conformance\n`);
+      console.log(`  ✗ FAIL: ${origin.name} conformance (exit ${result.status})\n`);
       failCount++;
       allPass = false;
     }
@@ -284,17 +352,17 @@ function runPartnerChecks() {
   
   for (const partner of partners) {
     console.log(`Checking ${partner.name}...`);
-    const result = runCommand('node', [
-      path.join(SKILL_DIR, 'scripts/check_partner.mjs'),
+    const result = runNode([
+      CHECK_PARTNER_SCRIPT,
       partner.url,
       '--origin', partner.origin
     ]);
     
-    if (result === 0) {
+    if (result.status === 0) {
       console.log(`  ✓ PASS: ${partner.name}\n`);
       passCount++;
     } else {
-      console.log(`  ✗ FAIL: ${partner.name}\n`);
+      console.log(`  ✗ FAIL: ${partner.name} (exit ${result.status})\n`);
       failCount++;
       allPass = false;
     }
@@ -303,58 +371,34 @@ function runPartnerChecks() {
   return allPass;
 }
 
-/**
- * Sync packages to vendor directories.
- */
-function syncPackages() {
-  console.log('\n=== Syncing Packages ===\n');
-  
-  const src = path.join(ROOT, 'packages/oaw-local-ml-action/index.js');
-  const dest = path.join(ROOT, 'sites/hub/vendor/oaw-local-ml-action/index.js');
-  const destDir = path.dirname(dest);
-  
-  if (!fs.existsSync(destDir)) fs.mkdirSync(destDir, { recursive: true });
-  fs.copyFileSync(src, dest);
-  console.log(`✓ Synced to ${path.relative(ROOT, dest)}\n`);
-}
-
 // Main execution
 console.log('FieldSense Mesh Verification');
 console.log('=============================');
 
-// 0. Sync packages
-syncPackages();
+// 0. Check vendored packages are in sync (read-only)
+checkPackageSync();
 
 // 1. Runtime integrity check (P7.3.1)
-const runtimeOk = await verifyRuntimeIntegrity();
+await verifyRuntimeIntegrity();
 
 // 2. Network builds (P7.3.2)
-const buildsOk = verifyNetworkBuilds();
+verifyNetworkBuilds();
 
 // 3. Unit tests (P7.3.3)
-const testsOk = runAllTests();
+runAllTests();
 
-// 4. Conformance checks (only with --conformance flag)
+// 4. Conformance + partner checks (only with --conformance flag)
 if (process.argv.includes('--conformance')) {
   console.log('\nNote: Ensure dev servers are running: node scripts/dev-servers.mjs\n');
-  
-  const conformanceOk = runConformanceChecks();
-  
-  // 5. Partner checks (P7.3.5)
-  const partnersOk = runPartnerChecks();
-  
-  if (!runtimeOk || !buildsOk || !testsOk || !conformanceOk || !partnersOk) {
-    exitCode = 1;
-  }
+  runConformanceChecks();
+  runPartnerChecks();
 } else {
   console.log('\n--- OAW Conformance Checks ---');
   console.log('Note: Start servers first with: node scripts/dev-servers.mjs');
   console.log('Then run: node scripts/verify-all.mjs --conformance\n');
-  
-  if (!runtimeOk || !buildsOk || !testsOk) {
-    exitCode = 1;
-  }
 }
+
+exitCode = failCount > 0 ? 1 : 0;
 
 // Summary
 console.log('\n=============================');

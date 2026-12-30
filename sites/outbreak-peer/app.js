@@ -64,7 +64,7 @@ const actions = {
   submit_anonymous_signal: {
     name: 'submit_anonymous_signal',
     description: 'Submits an anonymous disease outbreak signal. Strictly whitelist-only - rejects unknown fields and PII.',
-    effect: 'write',
+    effect: 'irreversible',
     inputSchema: {
       type: 'object',
       additionalProperties: false,

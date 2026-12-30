@@ -1,5 +1,5 @@
 // Actions shared with other agent sites through the action bridge.
-// The hub at localhost:4101 calls these from its page.
+// The hub calls these from its page.
 
 import { 
   checkStock, 
@@ -72,13 +72,13 @@ class BridgeActions {
     return {
       name: "reserve_pickup",
       description: "Reserve treatment packs for pickup at a co-op location. Returns a hold code valid for 24 hours. This action modifies inventory.",
-      effect: "write",
+      effect: "irreversible",
       availability: "bridge",
       callerOrigins: BridgeActions.EVERY_SITE,
       inputSchema: {
         type: "object",
         additionalProperties: false,
-        required: ["treatment_id", "packs", "farmer_name", "pickup_location"],
+        required: ["treatment_id", "packs", "pickup_location"],
         properties: {
           treatment_id: {
             type: "string",
@@ -90,11 +90,17 @@ class BridgeActions {
             maximum: 100,
             description: "Number of packs to reserve"
           },
-          farmer_name: {
+          pickup_token: {
             type: "string",
-            minLength: 1,
-            maxLength: 100,
-            description: "Name of the farmer making the reservation"
+            minLength: 4,
+            maxLength: 64,
+            description: "Anonymous pickup token generated in the visitor browser. Not personal data."
+          },
+          anonymous_ref: {
+            type: "string",
+            minLength: 4,
+            maxLength: 64,
+            description: "Optional opaque reference alias for pickup_token."
           },
           pickup_location: {
             type: "string",
@@ -106,7 +112,7 @@ class BridgeActions {
       execute: (args) => createReservation(
         args.treatment_id,
         args.packs,
-        args.farmer_name,
+        args.pickup_token || args.anonymous_ref,
         args.pickup_location,
         Date.now()
       )

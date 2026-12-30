@@ -77,11 +77,24 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
-  '.onnx': 'application/octet-stream'
+  '.onnx': 'application/octet-stream',
+  '.wasm': 'application/wasm'
 };
 
 function createServer(sitePath, hostname, port, siteName) {
   const server = http.createServer((req, res) => {
+    // Handle CORS preflight
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Max-Age': '86400'
+      });
+      res.end();
+      return;
+    }
+    
     let filePath = path.join(sitePath, req.url === '/' ? 'index.html' : req.url);
     
     if (!filePath.startsWith(sitePath)) {

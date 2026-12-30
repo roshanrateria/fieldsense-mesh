@@ -59,9 +59,43 @@ header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 1rem;
   position: sticky;
   top: 0;
   z-index: 100;
+}
+
+.header-end {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.origin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: var(--forest-800);
+  color: #fff;
+  border: 1px solid var(--forest-900);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+}
+
+.origin-pill::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #86efac;
+  flex-shrink: 0;
 }
 
 .brand {
@@ -516,6 +550,27 @@ input[type="file"] { display: none; }
   flex-wrap: wrap;
 }
 
+.pii-status {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid #34d399;
+  background: #ecfdf5;
+  color: #065f46;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+.pii-status.fail {
+  border-color: #f87171;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.pii-status[hidden] { display: none; }
+
 /* Privacy Monitor */
 .privacy-monitor {
   background: var(--forest-50);
@@ -549,7 +604,7 @@ input[type="file"] { display: none; }
 
 .origin-ledger {
   font-size: 0.8rem;
-  max-height: 200px;
+  max-height: 300px;
   overflow-y: auto;
 }
 
@@ -563,6 +618,32 @@ input[type="file"] { display: none; }
 
 .ledger-entry:last-child {
   border-bottom: none;
+}
+
+.ledger-entry.blocked {
+  background: #fef2f2;
+  border-radius: var(--radius-sm);
+  padding-left: 0.35rem;
+  padding-right: 0.35rem;
+}
+
+.ledger-entry.blocked .action {
+  color: #991b1b;
+  font-weight: 600;
+}
+
+.ledger-entry .ledger-status.blocked {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid #fca5a5;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .ledger-entry .time {
@@ -752,6 +833,12 @@ footer {
     flex-direction: column;
     gap: 1rem;
     padding: 1rem;
+  }
+  
+  .header-end {
+    flex-direction: column;
+    gap: 0.6rem;
+    width: 100%;
   }
   
   nav {

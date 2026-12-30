@@ -16,7 +16,29 @@ test('checkStock returns available for stocked treatment', () => {
   assert.strictEqual(result.available, true);
   assert.strictEqual(result.sprayable, true);
   assert.strictEqual(result.packs, 100);
+  assert.strictEqual(result.available_packs, 100);
+  assert.strictEqual(result.requested_packs, 5);
   assert.strictEqual(result.currency, 'INR');
+});
+
+test('checkStock computes total for requested packs, not available stock', () => {
+  const result = checkStock('tomato_early_blight', 5);
+  // 5 requested packs x ₹320.00 = ₹1600.00 (not 100 packs x ₹320.00)
+  assert.strictEqual(result.pricePerPack, 32000);
+  assert.strictEqual(result.unit_price_paise, 32000);
+  assert.strictEqual(result.unit_price_formatted, '₹320.00');
+  assert.strictEqual(result.total_paise, 160000);
+  assert.strictEqual(result.total_formatted, '₹1600.00');
+});
+
+test('checkStock shows tomato_late_blight stock and unit price for 3 requested packs', () => {
+  const result = checkStock('tomato_late_blight', 3);
+  assert.strictEqual(result.available, true);
+  assert.strictEqual(result.available_packs, 95);
+  assert.strictEqual(result.requested_packs, 3);
+  assert.strictEqual(result.unit_price_formatted, '₹340.00');
+  assert.strictEqual(result.total_paise, 102000);
+  assert.strictEqual(result.total_formatted, '₹1020.00');
 });
 
 test('checkStock handles non-sprayable treatment (healthy)', () => {
@@ -25,6 +47,9 @@ test('checkStock handles non-sprayable treatment (healthy)', () => {
   assert.strictEqual(result.available, false);
   assert.strictEqual(result.sprayable, false);
   assert.strictEqual(result.packs, 0);
+  assert.strictEqual(result.available_packs, 0);
+  assert.strictEqual(result.requested_packs, 1);
+  assert.strictEqual(result.total_paise, 0);
   assert.ok(result.advisory);
 });
 
@@ -97,17 +122,27 @@ test('validateReservationRequest accepts valid input', () => {
   const result = validateReservationRequest({
     treatment_id: 'tomato_early_blight',
     packs: 5,
-    farmer_name: 'Test Farmer',
+    pickup_token: 'anon-test-token',
     pickup_location: 'MAIN'
   });
   assert.strictEqual(result.valid, true);
   assert.strictEqual(result.errors.length, 0);
 });
 
+test('validateReservationRequest accepts anonymous_ref alias', () => {
+  const result = validateReservationRequest({
+    treatment_id: 'tomato_early_blight',
+    packs: 5,
+    anonymous_ref: 'anon-test-ref',
+    pickup_location: 'MAIN'
+  });
+  assert.strictEqual(result.valid, true);
+});
+
 test('validateReservationRequest rejects missing treatment_id', () => {
   const result = validateReservationRequest({
     packs: 5,
-    farmer_name: 'Test Farmer',
+    pickup_token: 'anon-test-token',
     pickup_location: 'MAIN'
   });
   assert.strictEqual(result.valid, false);
@@ -118,7 +153,7 @@ test('validateReservationRequest rejects invalid treatment_id', () => {
   const result = validateReservationRequest({
     treatment_id: 'not_a_real_treatment',
     packs: 5,
-    farmer_name: 'Test Farmer',
+    pickup_token: 'anon-test-token',
     pickup_location: 'MAIN'
   });
   assert.strictEqual(result.valid, false);
@@ -129,17 +164,28 @@ test('validateReservationRequest rejects packs over 100', () => {
   const result = validateReservationRequest({
     treatment_id: 'tomato_early_blight',
     packs: 150,
-    farmer_name: 'Test Farmer',
+    pickup_token: 'anon-test-token',
     pickup_location: 'MAIN'
   });
   assert.strictEqual(result.valid, false);
   assert.ok(result.errors.some(e => e.includes('cannot exceed 100')));
 });
 
-test('validateReservationRequest rejects missing farmer_name', () => {
+test('validateReservationRequest rejects missing pickup token', () => {
   const result = validateReservationRequest({
     treatment_id: 'tomato_early_blight',
     packs: 5,
+    pickup_location: 'MAIN'
+  });
+  assert.strictEqual(result.valid, false);
+  assert.ok(result.errors.some(e => e.includes('pickup_token')));
+});
+
+test('validateReservationRequest rejects farmer_name', () => {
+  const result = validateReservationRequest({
+    treatment_id: 'tomato_early_blight',
+    packs: 5,
+    farmer_name: 'Test Farmer',
     pickup_location: 'MAIN'
   });
   assert.strictEqual(result.valid, false);
@@ -150,7 +196,7 @@ test('createReservation succeeds for valid sprayable treatment', () => {
   const result = createReservation(
     'tomato_early_blight',
     2,
-    'Test Farmer',
+    'anon-test-token',
     'MAIN',
     1700000000000
   );
@@ -158,13 +204,16 @@ test('createReservation succeeds for valid sprayable treatment', () => {
   assert.ok(result.hold_code.startsWith('COOP-'));
   assert.strictEqual(result.packs, 2);
   assert.strictEqual(result.status, 'reserved');
+  assert.strictEqual(result.anonymous_ref, 'anon-test-token');
+  assert.strictEqual(result.total_paise, 64000);
+  assert.strictEqual(result.total_formatted, '₹640.00');
 });
 
 test('createReservation fails for non-sprayable treatment', () => {
   const result = createReservation(
     'healthy_tomato',
     1,
-    'Test Farmer',
+    'anon-test-token',
     'MAIN',
     1700000000000
   );
@@ -176,7 +225,7 @@ test('createReservation fails for viral treatment', () => {
   const result = createReservation(
     'tomato_mosaic_virus',
     1,
-    'Test Farmer',
+    'anon-test-token',
     'MAIN',
     1700000000000
   );
